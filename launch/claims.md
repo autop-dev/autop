@@ -1,0 +1,15 @@
+# Launch claims
+
+Checked against the component integration branches on 2026-11-29. No contract claim was removed from the launch copy.
+
+| Claim | Finding | Supporting source |
+|---|---|---|
+| the runner only makes outbound connections | Supported. The runner long-polls the plane and its public description explicitly limits it to outbound connections. | `runner/README.md`; `runner/autop_runner/client.py` |
+| provider login is never read, copied or proxied | Supported. Provider CLIs inherit their own login untouched; the runner refuses a backend that would copy a provider credential. | `runner/AGENTS.md`; `runner/autop_runner/executor/runtime.py`; `runner/autop_runner/executor/external.py`; `runner/tests/test_provider_auth.py` |
+| the control plane never clones and never calls a model | Supported. Those are explicit control-plane boundaries and model execution remains on runners. | `atc/AGENTS.md`; `atc/atc/settings.py`; `atc/atc/` |
+| which coding-agent CLIs are driven (expected: Claude Code, Codex, Gemini CLI) | Supported: Claude Code is the native runtime; Codex and Gemini CLI are the supported external runtimes. | `runner/autop_runner/executor/runtime.py`; `runner/autop_runner/executor/external.py`; `runner/AGENTS.md` |
+| a second model reviews and the agent revises | Supported. The documented lifecycle schedules independent pre-review, repair and fresh review before a pull request becomes ready. | `runner/README.md`; `runner/autop_runner/executor/pre_review.py`; `runner/autop_runner/executor/address_review.py` |
+| automerge is optional and per project | Supported. Project configuration uses per-target automerge rules; empty targets and a null epic finalizer disable it. | `atc/atc/projectconfig/policy.py`; `atc/atc/projectconfig/starter.json` |
+| three GitHub Apps and what each does | Supported. ATC coordinates the board and plane, Coder publishes job changes and draft pull requests, and Reviewer reads changes and posts review results. | `atc/scripts/setup_github_apps.py`; `atc/atc/settings.py` |
+| how someone gets access to the hosted instance (open sign-in, or waitlist) | Waitlist: access is by invitation during alpha; an unadmitted GitHub sign-in records the account for admission. | `web/src/pages/SignIn.tsx`; `web/src/pages/AdminWaitlist.tsx`; `atc/tests/test_admin_waitlist.py` |
+| what is and is not packaged for independent hosting | The source contains a Compose stack and console build instructions, but no supported installer or release bundle for an independent control plane and console. | `atc/deploy/compose.yml`; `atc/deploy/README.md`; `web/README.md` |

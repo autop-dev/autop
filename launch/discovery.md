@@ -1,0 +1,10 @@
+# Discovery phrases
+
+| Phrase | Verdict | Reason | Wording to use | Where the accepted wording is used |
+|---|---|---|---|---|
+| coding agent orchestration | accurate | Autop schedules, leases, reviews and merges work done by coding agents; this is what it is. | “coding agent orchestration”; topic `agent-orchestration` | The `agent-orchestration` topic in `github-about.md` for `autop`, `runner`, `atc`, `web` and `control`; the organisation profile and announcements describe the orchestration in plain language. |
+| GitHub Projects automation | accurate | The Projects board is the queue; Autop reads it and moves cards. | “driven by your GitHub Projects board”; topic `github-projects` | The `github-projects` topic in `github-about.md` for `autop`, `atc` and `skills`; the About descriptions, organisation profile, release notes and announcements say that work starts on a GitHub Projects board. |
+| AI code review | partly accurate | A second model reviews every pull request and the agent revises, but Autop is not a standalone review tool for human-written pull requests. | “review by a second model, then revision”; topic `code-review` | The `code-review` topic for `autop`; the organisation profile, release notes and announcements use the second-model review and revision wording. |
+| self-hosted coding agent | partly accurate | The agent work runs on your own machine and the whole system can be hosted from source, but Autop is not itself a coding agent; it drives the CLI you already use. | “coding agents on your own machine”; “self-hosted runner”; topic `self-hosted` | The `self-hosted` topic for `autop` and `runner`; their About descriptions, the organisation profile, release notes and announcements say that coding-agent work runs on your machine. |
+
+Never write “Autop is a coding agent” or “AI code review tool”. Topics aid discovery and describe what a repository is. Version tags name releases: `2026.12` names the launch release and the runner's `v0.2.x` tags name runner releases; neither is a topic.
