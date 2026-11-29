@@ -43,6 +43,23 @@ REFERENCE_LABEL_RE = re.compile(r"!?\[([^\]]*)\]\[[^\]]*\]")
 IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
+GUIDE_FILES = ("docs/connect-a-runner.md", "docs/self-hosting.md")
+GUIDE_ALLOWED_HOSTS = {
+    "autop.dev",
+    "api.autop.dev",
+    "app.autop.dev",
+    "github.com",
+    "ghcr.io",
+    "pypi.org",
+    "127.0.0.1",
+    "localhost",
+}
+GUIDE_HOST_RE = re.compile(
+    r"(?<![\w/.-])(?:https?://)?(?P<host>localhost|(?:\d{1,3}\.){3}\d{1,3}|"
+    r"(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?",
+    re.IGNORECASE,
+)
+PATH_SUFFIXES = {"env", "json", "md", "pem", "py", "sh", "toml", "txt", "yaml", "yml"}
 
 
 class HTMLLinkParser(HTMLParser):
@@ -318,6 +335,89 @@ def check_forbidden_strings(root: Path) -> list[str]:
     return problems
 
 
+def verified_fenced_commands(text: str):
+    """Yield commands from fenced blocks in top-level steps marked verified."""
+    sections: list[tuple[str, list[str]]] = []
+    heading = ""
+    body: list[str] = []
+    fence_character = ""
+    fence_length = 0
+    for line in text.splitlines():
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if not fence_character:
+                fence_character, fence_length = marker[0], len(marker)
+            elif marker[0] == fence_character and len(marker) >= fence_length:
+                fence_character, fence_length = "", 0
+            body.append(line)
+            continue
+        if not fence_character and re.match(r"^\d+\. ", line):
+            if heading:
+                sections.append((heading, body))
+            heading, body = line, []
+        elif heading:
+            body.append(line)
+    if heading:
+        sections.append((heading, body))
+
+    for heading, body in sections:
+        if not any(line.startswith("Verified:") for line in body):
+            continue
+        in_fence = False
+        for line in body:
+            if FENCE_RE.match(line):
+                in_fence = not in_fence
+            elif in_fence and line.strip() and not line.lstrip().startswith("#"):
+                yield heading, line.strip()
+
+
+def check_guides(root: Path) -> list[str]:
+    problems = []
+    connect_text = ""
+    for name in GUIDE_FILES:
+        path = root / name
+        if not path.is_file():
+            problems.append(f"{name}: required guide is missing")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if name == "docs/connect-a-runner.md":
+            connect_text = text
+        lines = list(rendered_markdown_lines(text))
+        steps = [index for index, line in enumerate(lines) if re.match(r"^\d+\. ", line)]
+        for position, start in enumerate(steps):
+            end = steps[position + 1] if position + 1 < len(steps) else len(lines)
+            if not any(
+                line.startswith(("Verified:", "Not verified here:"))
+                for line in lines[start + 1 : end]
+            ):
+                problems.append(f"{name}: step '{lines[start]}' has no verification marker")
+
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            for match in GUIDE_HOST_RE.finditer(line):
+                host = match.group("host").lower()
+                if host.rsplit(".", 1)[-1] in PATH_SUFFIXES:
+                    continue
+                if host not in GUIDE_ALLOWED_HOSTS:
+                    problems.append(f"{name}:{line_number}: unlisted host '{host}'")
+
+    verification = root / "docs" / "verification.md"
+    if not verification.is_file():
+        problems.append("docs/verification.md: verification page is missing")
+    else:
+        text = verification.read_text(encoding="utf-8")
+        for name in GUIDE_FILES:
+            if name not in text:
+                problems.append(f"docs/verification.md: does not name {name}")
+        for step, command in verified_fenced_commands(connect_text):
+            if command not in text:
+                problems.append(
+                    f"docs/connect-a-runner.md: verified command in step '{step}' "
+                    "is absent from docs/verification.md"
+                )
+    return problems
+
+
 def run_checks(root: Path) -> list[str]:
     checks = (
         check_required_files,
@@ -325,6 +425,7 @@ def run_checks(root: Path) -> list[str]:
         check_readme_headings,
         check_relative_links,
         check_forbidden_strings,
+        check_guides,
     )
     return [problem for check in checks for problem in check(root)]
 

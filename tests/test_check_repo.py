@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import subprocess
 import sys
@@ -415,6 +416,111 @@ This is the planned public-release scope for the Autop repositories.
         self.assertIn("python3 scripts/check_repo.py", agents)
         self.assertIn("python3 -m unittest discover -s tests -v", agents)
         self.assertIn("copy contract", agents)
+
+    def test_connect_guide_covers_steps_in_order(self):
+        text = (ROOT / "docs" / "connect-a-runner.md").read_text(encoding="utf-8")
+        headings = (
+            "1. **Prerequisites**",
+            "2. **Sign in to the console**",
+            "3. **Install the three GitHub Apps**",
+            "4. **Create the project**",
+            "5. **Install the runner**",
+            "6. **Enrol the runner**",
+            "7. **File a first issue**",
+        )
+        positions = [text.index(heading) for heading in headings]
+        self.assertEqual(positions, sorted(positions))
+        for required in (
+            "GitHub organisation you own",
+            "Projects v2 board",
+            "curl -fsSL https://autop.dev/install.sh | sh",
+            "manual package path",
+            "Status to **Todo**",
+        ):
+            self.assertIn(required, text)
+
+    def test_self_hosting_guide_covers_requirements(self):
+        text = (ROOT / "docs" / "self-hosting.md").read_text(encoding="utf-8")
+        for required in (
+            "PostgreSQL 17",
+            "public HTTPS endpoint",
+            "ATC_CODER_BOT_USER_ID",
+            "`check_run`; `check_suite`; `issues`",
+            "No webhook events",
+            "docker compose -f deploy/compose.yml",
+            "VITE_API_URL",
+            "AUTOP_URL",
+            "Independent hosting is not yet packaged",
+        ):
+            self.assertIn(required, text)
+        self.assertNotRegex(text, r"`ATC_[A-Z0-9_]+=.+`")
+
+    def test_guides_name_provider_clis_and_local_login(self):
+        for name in ("connect-a-runner.md", "self-hosting.md"):
+            with self.subTest(name=name):
+                text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+                for cli in ("Claude Code", "Codex", "Gemini CLI"):
+                    self.assertIn(cli, text)
+                self.assertRegex(text, r"login(?:s)? stay|login stays|login remains")
+
+    def test_every_step_has_marker(self):
+        for name in ("connect-a-runner.md", "self-hosting.md"):
+            with self.subTest(name=name):
+                text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+                starts = list(re.finditer(r"^\d+\. .+$", text, re.MULTILINE))
+                self.assertGreater(len(starts), 0)
+                for index, start in enumerate(starts):
+                    end = starts[index + 1].start() if index + 1 < len(starts) else len(text)
+                    step = text[start.end() : end]
+                    self.assertRegex(step, r"(?m)^(?:Verified:|Not verified here:)")
+
+    def test_verification_page_names_both_guides(self):
+        text = (ROOT / "docs" / "verification.md").read_text(encoding="utf-8")
+        for guide in ("docs/connect-a-runner.md", "docs/self-hosting.md"):
+            self.assertIn(guide, text)
+        self.assertEqual(text.count("Last verified step:"), 2)
+        self.assertEqual(text.count("First unverified step:"), 2)
+
+    def test_step_without_marker_fails(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "docs" / "connect-a-runner.md"
+            text = path.read_text(encoding="utf-8")
+            marker = (
+                "Not verified here: 2026-11-29 — requires a GitHub organisation, a Projects v2 board, "
+                "and a provider CLI login owned by the reader.\n"
+            )
+            path.write_text(text.replace(marker, "", 1), encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("docs/connect-a-runner.md: step '1. **Prerequisites**'", result.stdout)
+
+    def test_unlisted_host_fails(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "docs" / "self-hosting.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\nUse https://control.internal.example for testing.\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("docs/self-hosting.md", result.stdout)
+            self.assertIn("unlisted host 'control.internal.example'", result.stdout)
+
+    def test_verified_fenced_command_requires_verification_log(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "docs" / "connect-a-runner.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "Verified: 2026-11-29 — the manual path",
+                "```sh\nautop example-command\n```\n\nVerified: 2026-11-29 — the manual path",
+                1,
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verified command in step '5. **Install the runner**'", result.stdout)
 
 
 if __name__ == "__main__":

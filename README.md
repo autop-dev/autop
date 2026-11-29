@@ -69,6 +69,10 @@ Suggestions and feature ideas are welcome, even if you don't plan to write the c
 
 There are two paths: connect a runner on your machine to an existing Autop instance, or host Autop independently from source.
 
+- [Connect a runner](docs/connect-a-runner.md) for the shortest path to an existing Autop instance.
+- [Self-host Autop](docs/self-hosting.md) to operate the control plane and console from source.
+- [Guide verification](docs/verification.md) shows the last verified and first unverified step of each path.
+
 ## Feedback
 
 Ideas, missing workflows and setup problems are welcome at the [feedback home](https://github.com/autop-dev/autop/issues/new/choose). A short description is enough.
