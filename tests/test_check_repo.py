@@ -677,7 +677,7 @@ This is the planned public-release scope for the Autop repositories.
 
     def test_release_records_tags_and_recommendation(self):
         text = (ROOT / "launch" / "release.md").read_text(encoding="utf-8")
-        for repository in ("runner", "atc", "web", "landing", "skills", "control"):
+        for repository in ("autop", "runner", "atc", "web", "landing", "skills", "control"):
             self.assertRegex(text, rf"(?m)^\| `{repository}` \|")
         for expected in ("`v0.2.48`", "`2026.12`", "Autop is open source", "0.2.48", "`bdfc724`", "`7b5ac8d`"):
             self.assertIn(expected, text)
@@ -690,6 +690,8 @@ This is the planned public-release scope for the Autop repositories.
         self.assertLessEqual(len(blocks["X"]), 280)
         self.assertTrue(blocks["Show HN title"].startswith("Show HN:"))
         self.assertLessEqual(len(blocks["Show HN title"]), 80)
+        self.assertIn("I built Autop for my projects", blocks["X"])
+        self.assertIn("I opened it so others can run it, change it", blocks["X"])
         question = "Which step between picking up an issue and merging the PR do you still handle by hand?"
         for heading in ("LinkedIn", "X", "Show HN text"):
             self.assertEqual([line for line in blocks[heading].splitlines() if line.strip()][-1], question)
@@ -702,10 +704,14 @@ This is the planned public-release scope for the Autop repositories.
             "the control plane never clones and never calls a model",
             "which coding-agent CLIs are driven (expected: Claude Code, Codex, Gemini CLI)",
             "a second model reviews and the agent revises",
+            "Todo cards with a priority label are eligible and picked in priority order",
+            "epics use native sub-issues and blocked-by links set work order",
+            "control-plane leases use PostgreSQL fencing epochs",
             "automerge is optional and per project",
             "three GitHub Apps and what each does",
             "how someone gets access to the hosted instance (open sign-in, or waitlist)",
             "what is and is not packaged for independent hosting",
+            "Autop is open source under the Apache-2.0 licence",
         )
         for claim in claims:
             self.assertRegex(text, rf"(?m)^\| {re.escape(claim)} \| (?:Supported|Waitlist|The source)")

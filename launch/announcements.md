@@ -21,7 +21,7 @@ Which step between picking up an issue and merging the PR do you still handle by
 ## X
 
 ```text
-I've open-sourced Autop: put an issue on your GitHub board, a coding agent on your own machine turns it into a reviewed pull request, and you decide what merges.
+I built Autop for my projects: board issues become reviewed PRs while I decide what merges. I opened it so others can run it, change it and show me what I missed.
 
 github.com/autop-dev/autop
 

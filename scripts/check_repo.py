@@ -73,10 +73,14 @@ CLAIMS = (
     "the control plane never clones and never calls a model",
     "which coding-agent CLIs are driven (expected: Claude Code, Codex, Gemini CLI)",
     "a second model reviews and the agent revises",
+    "Todo cards with a priority label are eligible and picked in priority order",
+    "epics use native sub-issues and blocked-by links set work order",
+    "control-plane leases use PostgreSQL fencing epochs",
     "automerge is optional and per project",
     "three GitHub Apps and what each does",
     "how someone gets access to the hosted instance (open sign-in, or waitlist)",
     "what is and is not packaged for independent hosting",
+    "Autop is open source under the Apache-2.0 licence",
 )
 
 
