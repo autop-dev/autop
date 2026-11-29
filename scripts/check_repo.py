@@ -27,6 +27,7 @@ README_HEADINGS = (
 )
 SKIPPED_PARTS = {".git", ".autop", "__pycache__"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))", re.MULTILINE)
 IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
@@ -92,7 +93,11 @@ def check_relative_links(root: Path) -> list[str]:
         text = read_text(path)
         if text is None:
             continue
-        for raw_target in LINK_RE.findall(text):
+        raw_targets = LINK_RE.findall(text)
+        raw_targets.extend(
+            next(group for group in match.groups() if group) for match in REFERENCE_LINK_RE.finditer(text)
+        )
+        for raw_target in raw_targets:
             raw_target = raw_target.strip()
             if raw_target.startswith("<") and ">" in raw_target:
                 target = raw_target[1 : raw_target.index(">")]
