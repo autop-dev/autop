@@ -225,6 +225,19 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link: docs/not-there.md", result.stdout)
 
+    def test_relative_link_with_balanced_parentheses_passes(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            destination = root / "docs" / "guide(v2).md"
+            destination.write_text("# Guide\n", encoding="utf-8")
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[Guide](docs/guide(v2).md)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_broken_reference_link_named(self):
         temporary, root = self.mutated_repository()
         with temporary:
@@ -248,6 +261,18 @@ This is the planned public-release scope for the Autop repositories.
             result = self.run_check(root)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_html_relative_image_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + '\n<img src="docs/missing.png" alt="Missing">\n',
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.png", result.stdout)
 
     def test_missing_same_file_fragment_named(self):
         temporary, root = self.mutated_repository()

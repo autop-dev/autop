@@ -29,7 +29,7 @@ README_HEADINGS = (
     "Security",
 )
 SKIPPED_PARTS = {".git", ".autop", "__pycache__"}
-LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+INLINE_LINK_START_RE = re.compile(r"!?\[[^\]]*\]\(")
 REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))", re.MULTILINE)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$")
@@ -52,8 +52,32 @@ class HTMLLinkParser(HTMLParser):
         self.targets: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "a":
-            self.targets.extend(value for name, value in attrs if name == "href" and value is not None)
+        target_attribute = {"a": "href", "img": "src"}.get(tag)
+        if target_attribute:
+            self.targets.extend(
+                value for name, value in attrs if name == target_attribute and value is not None
+            )
+
+
+def markdown_inline_targets(text: str):
+    """Yield inline Markdown destinations, including balanced parentheses."""
+    for match in INLINE_LINK_START_RE.finditer(text):
+        start = match.end()
+        depth = 1
+        escaped = False
+        for index in range(start, len(text)):
+            character = text[index]
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    yield text[start:index]
+                    break
 
 
 def rendered_markdown_lines(text: str):
@@ -204,7 +228,7 @@ def check_relative_links(root: Path) -> list[str]:
         text = read_text(path)
         if text is None:
             continue
-        raw_targets = LINK_RE.findall(text)
+        raw_targets = list(markdown_inline_targets(text))
         raw_targets.extend(
             next(group for group in match.groups() if group) for match in REFERENCE_LINK_RE.finditer(text)
         )
