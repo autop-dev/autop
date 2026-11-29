@@ -6,13 +6,17 @@ Use this path when someone else already operates the Autop control plane and con
 
 Have a GitHub organisation you own, an organisation-owned Projects v2 board, and at least one of Claude Code, Codex, or Gemini CLI installed and signed in. The repositories you want Autop to use must belong to the organisation, and the board needs Status and Priority fields.
 
+The hosted instance at [app.autop.dev](https://app.autop.dev) is invitation-only during alpha. Your GitHub account must be admitted before you can install the Apps or continue setup. If you have not been admitted, use the sign-in step below to join the waitlist.
+
 Not verified here: 2026-11-29 — requires a GitHub organisation, a Projects v2 board, and a provider CLI login owned by the reader.
 
 2. **Sign in to the console**
 
-Open [app.autop.dev](https://app.autop.dev), choose **Sign in with GitHub**, and authorise the organisation you own. Autop works with organisation-owned boards, not a Projects board on a personal account.
+Open [app.autop.dev](https://app.autop.dev) and choose **Sign in with GitHub**. If your account has not been admitted, signing in records it on the waitlist; sign-in alone does not grant access. Wait for admission at the console before proceeding to App installation.
 
-Not verified here: 2026-11-29 — requires browser sign-in to GitHub and an owned organisation.
+Once admitted, continue with the organisation you own. Autop works with organisation-owned boards, not a Projects board on a personal account.
+
+Not verified here: 2026-11-29 — requires browser sign-in to GitHub, hosted alpha admission, and an owned organisation.
 
 3. **Install the three GitHub Apps**
 

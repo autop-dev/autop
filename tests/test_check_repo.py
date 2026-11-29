@@ -439,6 +439,23 @@ This is the planned public-release scope for the Autop repositories.
         ):
             self.assertIn(required, text)
 
+    def test_connect_guide_requires_admission_before_app_installation(self):
+        text = (ROOT / "docs" / "connect-a-runner.md").read_text(encoding="utf-8")
+        prerequisites, rest = text.split("2. **Sign in to the console**", 1)
+        sign_in, _ = rest.split("3. **Install the three GitHub Apps**", 1)
+        self.assertIn("invitation-only during alpha", prerequisites)
+        self.assertIn("must be admitted before you can install the Apps", prerequisites)
+        self.assertIn("use the sign-in step below to join the waitlist", prerequisites)
+        for instruction in (
+            "https://app.autop.dev",
+            "**Sign in with GitHub**",
+            "signing in records it on the waitlist",
+            "sign-in alone does not grant access",
+            "Wait for admission at the console before proceeding to App installation",
+            "Once admitted, continue with the organisation you own",
+        ):
+            self.assertIn(instruction, sign_in)
+
     def test_self_hosting_guide_covers_requirements(self):
         text = (ROOT / "docs" / "self-hosting.md").read_text(encoding="utf-8")
         for required in (
