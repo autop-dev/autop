@@ -194,6 +194,12 @@ def issue_form_elements(path: Path) -> list[tuple[str, bool]]:
                 elements.append((current_type, required))
             current_type = type_match.group(1)
             required = False
+        elif re.match(r"^  -(?:\s|$)", line):
+            if current_type is not None:
+                elements.append((current_type, required))
+            elements.append(("<unrecognized>", False))
+            current_type = None
+            required = False
         elif current_type is not None and re.match(r"^\s+required:\s*true\s*$", line):
             required = True
     if current_type is not None:

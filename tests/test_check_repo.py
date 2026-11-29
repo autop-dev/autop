@@ -477,6 +477,11 @@ This is the planned public-release scope for the Autop repositories.
             ),
             (
                 ".github/ISSUE_TEMPLATE/feature-idea.yml",
+                lambda text: text
+                + "  - {type: input, id: extra, attributes: {label: Extra}, validations: {required: true}}\n",
+            ),
+            (
+                ".github/ISSUE_TEMPLATE/feature-idea.yml",
                 lambda text: text.replace('labels: ["idea"]', "labels: []"),
             ),
             (
