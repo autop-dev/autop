@@ -707,14 +707,25 @@ This is the planned public-release scope for the Autop repositories.
             "Todo cards with a priority label are eligible and picked in priority order",
             "epics use native sub-issues and blocked-by links set work order",
             "control-plane leases use PostgreSQL fencing epochs",
+            "the control plane uses FastAPI and PostgreSQL",
+            "the console uses React and TypeScript",
             "automerge is optional and per project",
             "three GitHub Apps and what each does",
             "how someone gets access to the hosted instance (open sign-in, or waitlist)",
             "what is and is not packaged for independent hosting",
             "Autop is open source under the Apache-2.0 licence",
+            "issues needing a human decision are labelled and wait",
         )
         for claim in claims:
             self.assertRegex(text, rf"(?m)^\| {re.escape(claim)} \| (?:Supported|Waitlist|The source)")
+        for claim, sources in (
+            ("the control plane uses FastAPI and PostgreSQL", ("`atc/pyproject.toml`", "`atc/deploy/compose.yml`")),
+            ("the console uses React and TypeScript", ("`web/package.json`", "`web/tsconfig.json`")),
+            ("issues needing a human decision are labelled and wait", ("`runner/README.md`", "`control/AGENTS.md`")),
+        ):
+            row = next(line for line in text.splitlines() if line.startswith(f"| {claim} |"))
+            for source in sources:
+                self.assertIn(source, row)
         self.assertIn("No contract claim was removed", text)
 
     def test_overlong_about_bad_topic_long_title_missing_question_fail(self):

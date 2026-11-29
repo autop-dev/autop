@@ -76,11 +76,14 @@ CLAIMS = (
     "Todo cards with a priority label are eligible and picked in priority order",
     "epics use native sub-issues and blocked-by links set work order",
     "control-plane leases use PostgreSQL fencing epochs",
+    "the control plane uses FastAPI and PostgreSQL",
+    "the console uses React and TypeScript",
     "automerge is optional and per project",
     "three GitHub Apps and what each does",
     "how someone gets access to the hosted instance (open sign-in, or waitlist)",
     "what is and is not packaged for independent hosting",
     "Autop is open source under the Apache-2.0 licence",
+    "issues needing a human decision are labelled and wait",
 )
 
 
