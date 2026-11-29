@@ -558,6 +558,89 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("verified command in step '5. **Install the runner**'", result.stdout)
 
+    def test_feature_idea_form_three_questions_first_required_label_idea(self):
+        text = (ROOT / ".github" / "ISSUE_TEMPLATE" / "feature-idea.yml").read_text(encoding="utf-8")
+        self.assertEqual(text.count("  - type:"), 3)
+        self.assertEqual(text.count("required: true"), 1)
+        self.assertIn('labels: ["idea"]', text)
+        for label in (
+            "What were you trying to get done?",
+            "How do you handle it today?",
+            "What outcome would help?",
+        ):
+            self.assertIn(f"label: {label}", text)
+
+    def test_setup_form_step_required_and_secret_warning(self):
+        text = (ROOT / ".github" / "ISSUE_TEMPLATE" / "setup-problem.yml").read_text(encoding="utf-8")
+        self.assertIn("  - type: markdown", text)
+        self.assertIn("Do not paste tokens, keys or enrolment values.", text)
+        self.assertIn('labels: ["setup"]', text)
+        self.assertIn("- Connecting a runner to an existing Autop instance", text)
+        self.assertIn("- Hosting Autop myself", text)
+        self.assertEqual(text.count("required: true"), 1)
+        self.assertRegex(text, r"label: Which step did it stop at\?\n    validations:\n      required: true")
+
+    def test_blank_issues_disabled_and_security_contact_link(self):
+        text = (ROOT / ".github" / "ISSUE_TEMPLATE" / "config.yml").read_text(encoding="utf-8")
+        self.assertIn("blank_issues_enabled: false", text)
+        self.assertEqual(text.count("  - name:"), 1)
+        self.assertIn("name: Report a security vulnerability", text)
+        self.assertIn("url: https://github.com/autop-dev/autop/security/advisories/new", text)
+
+    def test_contributing_routes_feedback_and_states_optional_code(self):
+        text = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+        for expected in (
+            "Feedback is the most useful contribution, and you do not need to write code.",
+            "A step in the setup confused you, a workflow is missing, or you want Autop to",
+            "https://github.com/autop-dev/autop/issues/new/choose",
+            "A security problem: see [SECURITY.md](SECURITY.md).",
+            "The maintainer reads every idea.",
+            "maintained by one person alongside their own projects, so replies can\ntake a while.",
+            "Propose a code change in the repository that holds the component:",
+        ):
+            self.assertIn(expected, text)
+        for repository in ("runner", "atc", "web", "landing", "skills", "control", "autop"):
+            self.assertIn(f"https://github.com/autop-dev/{repository}", text)
+
+    def test_security_names_private_channel_without_address_or_host(self):
+        text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/autop-dev/autop/security/advisories/new", text)
+        self.assertIn("Do not open a public issue, discussion or pull request for it.", text)
+        self.assertIn("the component and version or commit, what you did, what", text)
+        self.assertNotRegex(text, r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+        self.assertNotRegex(text, r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+
+    def test_fourth_required_question_missing_label_and_blank_issues_fail(self):
+        cases = (
+            (
+                ".github/ISSUE_TEMPLATE/feature-idea.yml",
+                lambda text: text
+                + "  - type: input\n    id: extra\n    validations:\n      required: true\n",
+            ),
+            (
+                ".github/ISSUE_TEMPLATE/feature-idea.yml",
+                lambda text: text
+                + "  - {type: input, id: extra, attributes: {label: Extra}, validations: {required: true}}\n",
+            ),
+            (
+                ".github/ISSUE_TEMPLATE/feature-idea.yml",
+                lambda text: text.replace('labels: ["idea"]', "labels: []"),
+            ),
+            (
+                ".github/ISSUE_TEMPLATE/config.yml",
+                lambda text: text.replace("blank_issues_enabled: false", "blank_issues_enabled: true"),
+            ),
+        )
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / name
+                    path.write_text(mutate(path.read_text(encoding="utf-8")), encoding="utf-8")
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(name, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
