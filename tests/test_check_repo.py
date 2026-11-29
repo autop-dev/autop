@@ -728,6 +728,58 @@ This is the planned public-release scope for the Autop repositories.
                 self.assertIn(source, row)
         self.assertIn("No contract claim was removed", text)
 
+    def test_handoff_sections_in_order(self):
+        headings = (
+            "What changed",
+            "What was verified",
+            "Publication blockers",
+            "Before making anything public",
+            "Publish",
+            "After",
+        )
+        text = (ROOT / "launch" / "HANDOFF.md").read_text(encoding="utf-8")
+        positions = [text.index(f"## {heading}") for heading in headings]
+        self.assertEqual(positions, sorted(positions))
+
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "launch" / "HANDOFF.md"
+            changed = path.read_text(encoding="utf-8")
+            changed = changed.replace("## What was verified", "## TEMP", 1)
+            changed = changed.replace("## Publication blockers", "## What was verified", 1)
+            path.write_text(changed.replace("## TEMP", "## Publication blockers", 1), encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("launch/HANDOFF.md: section out of order", result.stdout)
+
+    def test_handoff_lists_operator_steps(self):
+        text = (ROOT / "launch" / "HANDOFF.md").read_text(encoding="utf-8")
+        numbered_actions = (
+            r"create `idea` and `setup` at \*\*Issues → Labels → New label\*\*",
+            r"Settings → General → Features → Discussions",
+            r"Repositories → New repository.*name it `.github`",
+            r"Archive `skills_old` at .*Settings → General → Danger Zone → Archive this repository",
+            r"Settings → Code security → Private vulnerability reporting → Enable",
+            r"Upload `landing/brand/github-social-preview.png` at .*Settings → General → Social preview → Edit",
+            r"Customize your pins",
+        )
+        for action in numbered_actions:
+            self.assertRegex(text, rf"(?m)^\d+\. .*{action}")
+        self.assertEqual(text.count("Settings → Code security → Private vulnerability reporting → Enable"), 7)
+        order = ("`skills` already public", "`autop`", "`runner`", "`atc`", "`web`", "`landing`", "`control`")
+        visibility_line = next(line for line in text.splitlines() if line.startswith("The visibility order is:"))
+        positions = [visibility_line.index(repository) for repository in order]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_handoff_has_no_finding_or_host(self):
+        text = (ROOT / "launch" / "HANDOFF.md").read_text(encoding="utf-8")
+        self.assertNotRegex(text, r"(?i)\bfinding\b")
+        self.assertNotRegex(text, r"(?i)(?:credential|token|secret).*(?:path|file|directory|location)")
+        self.assertNotRegex(text, r"(?i)autopilot-[0-9a-f]{5}")
+        self.assertNotRegex(text, r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+        self.assertNotRegex(text, r"(?i)\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b")
+        self.assertNotIn("/" + "Users/", text)
+
     def test_overlong_about_bad_topic_long_title_missing_question_fail(self):
         question = "Which step between picking up an issue and merging the PR do you still handle by hand?"
         cases = (
