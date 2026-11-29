@@ -55,7 +55,7 @@ GUIDE_ALLOWED_HOSTS = {
     "localhost",
 }
 GUIDE_HOST_RE = re.compile(
-    r"(?<![\w/.-])(?:https?://)?(?P<host>localhost|(?:\d{1,3}\.){3}\d{1,3}|"
+    r"(?<![\w/.-])(?:(?P<scheme>https?)://)?(?P<host>localhost|(?:\d{1,3}\.){3}\d{1,3}|"
     r"(?:[a-z0-9-]+\.)+[a-z]{2,})(?::\d+)?",
     re.IGNORECASE,
 )
@@ -396,7 +396,7 @@ def check_guides(root: Path) -> list[str]:
         for line_number, line in enumerate(text.splitlines(), start=1):
             for match in GUIDE_HOST_RE.finditer(line):
                 host = match.group("host").lower()
-                if host.rsplit(".", 1)[-1] in PATH_SUFFIXES:
+                if match.group("scheme") is None and host.rsplit(".", 1)[-1] in PATH_SUFFIXES:
                     continue
                 if host not in GUIDE_ALLOWED_HOSTS:
                     problems.append(f"{name}:{line_number}: unlisted host '{host}'")

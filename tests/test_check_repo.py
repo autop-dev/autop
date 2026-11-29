@@ -508,6 +508,21 @@ This is the planned public-release scope for the Autop repositories.
             self.assertIn("docs/self-hosting.md", result.stdout)
             self.assertIn("unlisted host 'control.internal.example'", result.stdout)
 
+    def test_unlisted_url_host_with_filename_extension_fails(self):
+        for host in ("example.sh", "example.md"):
+            with self.subTest(host=host):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / "docs" / "self-hosting.md"
+                    path.write_text(
+                        path.read_text(encoding="utf-8")
+                        + f"\nUse https://{host} for testing.\n",
+                        encoding="utf-8",
+                    )
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f"unlisted host '{host}'", result.stdout)
+
     def test_verified_fenced_command_requires_verification_log(self):
         temporary, root = self.mutated_repository()
         with temporary:
