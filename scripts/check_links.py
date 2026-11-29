@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import re
 import subprocess
@@ -32,6 +33,9 @@ ALLOWED_HOSTS = {
 CANONICAL_URL = "https://github.com/autop-dev/autop"
 FEEDBACK_URL = f"{CANONICAL_URL}/issues/new/choose"
 LINK_FILES = ("README.md", "SECURITY.md", "CONTRIBUTING.md", "NOTICE")
+APACHE_LICENSE_SHA256 = (
+    "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+)
 
 
 def tracked_files(root: Path) -> list[Path]:
@@ -91,8 +95,6 @@ def check_document_links(repository: str, root: Path, paths: list[Path]) -> list
             parsed = urlsplit(target)
             location = f"{repository}/{path.relative_to(root)}"
             if parsed.scheme or parsed.netloc:
-                if parsed.scheme and parsed.scheme.lower() not in {"http", "https"}:
-                    continue
                 host = (parsed.hostname or "").lower()
                 if host not in ALLOWED_HOSTS:
                     problems.append(f"{location}: unlisted host in link: {target}")
@@ -137,10 +139,9 @@ def check_forbidden(repository: str, root: Path, files: list[Path]) -> list[str]
 def repository_report(repository: str, root: Path, files: list[Path]) -> tuple[str, list[str]]:
     problems = []
     license_path = root / "LICENSE"
-    license_text = check_repo.read_text(license_path) if license_path.is_file() else None
-    license_lines = [line.strip() for line in (license_text or "").splitlines() if line.strip()]
-    apache = license_lines[:2] == ["Apache License", "Version 2.0, January 2004"] and bool(
-        license_text and "END OF TERMS AND CONDITIONS" in license_text
+    apache = (
+        license_path.is_file()
+        and hashlib.sha256(license_path.read_bytes()).hexdigest() == APACHE_LICENSE_SHA256
     )
     if not apache:
         problems.append(f"{repository}/LICENSE: expected Apache-2.0 licence")
@@ -151,8 +152,9 @@ def repository_report(repository: str, root: Path, files: list[Path]) -> tuple[s
             problems.append(f"{repository}/{name}: required file is missing")
 
     readme = check_repo.read_text(root / "README.md") or ""
-    canonical = CANONICAL_URL in readme
-    feedback = FEEDBACK_URL in readme
+    readme_targets = {displayed_target(target) for target in link_targets(readme)}
+    canonical = CANONICAL_URL in readme_targets
+    feedback = FEEDBACK_URL in readme_targets
     if not canonical:
         problems.append(f"{repository}/README.md: missing canonical repository link: {CANONICAL_URL}")
     if not feedback:
@@ -169,12 +171,13 @@ def repository_report(repository: str, root: Path, files: list[Path]) -> tuple[s
     return report, problems
 
 
-def check_repository(repository: str, root: Path, canonical: bool = False) -> tuple[str, list[str]]:
+def check_repository(repository: str, root: Path) -> tuple[str, list[str]]:
     files = tracked_files(root)
-    documents = (
-        [path for path in files if path.suffix.lower() == ".md"]
-        if canonical
-        else [root / name for name in LINK_FILES if (root / name).is_file()]
+    documents = list(
+        dict.fromkeys(
+            [path for path in files if path.suffix.lower() == ".md"]
+            + [root / name for name in LINK_FILES if (root / name).is_file()]
+        )
     )
     report, problems = repository_report(repository, root, files)
     problems.extend(check_document_links(repository, root, documents))
@@ -200,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = []
     root = args.root.resolve()
     if root.is_dir():
-        report, repository_problems = check_repository("autop", root, canonical=True)
+        report, repository_problems = check_repository("autop", root)
         reports.append(report)
         problems.extend(repository_problems)
     else:
