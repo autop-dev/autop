@@ -372,6 +372,17 @@ def verified_fenced_commands(text: str):
                 yield heading, line.strip()
 
 
+def verified_log_commands(text: str) -> set[str]:
+    """Return complete commands recorded by Verified entries in the log."""
+    commands = set()
+    for line in text.splitlines():
+        if not line.startswith("Verified:") or " — " not in line:
+            continue
+        entry = line.split(" — ", 1)[1]
+        commands.add(entry.split(";", 1)[0].strip())
+    return commands
+
+
 def check_guides(root: Path) -> list[str]:
     problems = []
     connect_text = ""
@@ -406,11 +417,12 @@ def check_guides(root: Path) -> list[str]:
         problems.append("docs/verification.md: verification page is missing")
     else:
         text = verification.read_text(encoding="utf-8")
+        logged_commands = verified_log_commands(text)
         for name in GUIDE_FILES:
             if name not in text:
                 problems.append(f"docs/verification.md: does not name {name}")
         for step, command in verified_fenced_commands(connect_text):
-            if command not in text:
+            if command not in logged_commands:
                 problems.append(
                     f"docs/connect-a-runner.md: verified command in step '{step}' "
                     "is absent from docs/verification.md"

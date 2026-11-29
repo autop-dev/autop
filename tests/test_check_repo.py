@@ -463,6 +463,13 @@ This is the planned public-release scope for the Autop repositories.
                     self.assertIn(cli, text)
                 self.assertRegex(text, r"login(?:s)? stay|login stays|login remains")
 
+    def test_manual_runner_enrolment_uses_virtualenv_command(self):
+        text = (ROOT / "docs" / "connect-a-runner.md").read_text(encoding="utf-8")
+        enrolment = text.split("6. **Enrol the runner**", 1)[1].split(
+            "7. **File a first issue**", 1
+        )[0]
+        self.assertIn("`.venv/bin/autop runner setup`", enrolment)
+
     def test_every_step_has_marker(self):
         for name in ("connect-a-runner.md", "self-hosting.md"):
             with self.subTest(name=name):
@@ -530,6 +537,20 @@ This is the planned public-release scope for the Autop repositories.
             text = path.read_text(encoding="utf-8").replace(
                 "Verified: 2026-11-29 — the manual path",
                 "```sh\nautop example-command\n```\n\nVerified: 2026-11-29 — the manual path",
+                1,
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("verified command in step '5. **Install the runner**'", result.stdout)
+
+    def test_verified_command_is_not_satisfied_by_help_inspection(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "docs" / "connect-a-runner.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "Verified: 2026-11-29 — the manual path",
+                "```sh\nautop runner setup\n```\n\nVerified: 2026-11-29 — the manual path",
                 1,
             )
             path.write_text(text, encoding="utf-8")

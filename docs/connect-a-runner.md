@@ -42,7 +42,7 @@ Verified: 2026-11-29 — the manual path created a Python 3.13.18 virtual enviro
 
 6. **Enrol the runner**
 
-In the console choose **Runners → New runner → Create runner** and copy the single-use enrolment value. Run `autop runner setup` on the runner machine, provide the value only at its hidden prompt, and wait for setup to report that the runner registered. Setup does not ask for provider sign-in; the existing Claude Code, Codex, or Gemini CLI login remains on the runner machine.
+In the console choose **Runners → New runner → Create runner** and copy the single-use enrolment value. For the manual package path, run `.venv/bin/autop runner setup` on the runner machine, provide the value only at its hidden prompt, and wait for setup to report that the runner registered. Setup does not ask for provider sign-in; the existing Claude Code, Codex, or Gemini CLI login remains on the runner machine.
 
 Not verified here: 2026-11-29 — requires a browser-created enrolment value, a live control plane, and an interactive runner setup; container mode also requires Docker.
 
