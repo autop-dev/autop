@@ -225,6 +225,49 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link: docs/not-there.md", result.stdout)
 
+    def test_broken_outer_destination_in_nested_image_link_named(self):
+        for label in (
+            "![badge](https://autop.dev/badge.svg)",
+            "[status] ![badge](https://autop.dev/badge.svg)",
+            r"![badge \[status\]](https://autop.dev/badge.svg)",
+        ):
+            with self.subTest(label=label):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / "README.md"
+                    path.write_text(
+                        path.read_text(encoding="utf-8") + f"\n[{label}](docs/missing.md)\n",
+                        encoding="utf-8",
+                    )
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_inner_image_in_nested_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[![badge](docs/missing.svg)](https://autop.dev)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.svg", result.stdout)
+
+    def test_nested_image_link_with_existing_destinations_passes(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            (root / "docs" / "badge.svg").write_text("<svg></svg>\n", encoding="utf-8")
+            (root / "docs" / "guide(v2).md").write_text("# Guide\n", encoding="utf-8")
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[![badge](docs/badge.svg)](docs/guide(v2).md#guide)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_relative_link_with_balanced_parentheses_passes(self):
         temporary, root = self.mutated_repository()
         with temporary:

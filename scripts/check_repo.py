@@ -29,7 +29,6 @@ README_HEADINGS = (
     "Security",
 )
 SKIPPED_PARTS = {".git", ".autop", "__pycache__"}
-INLINE_LINK_START_RE = re.compile(r"!?\[[^\]]*\]\(")
 REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))", re.MULTILINE)
 FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$")
@@ -60,9 +59,25 @@ class HTMLLinkParser(HTMLParser):
 
 
 def markdown_inline_targets(text: str):
-    """Yield inline Markdown destinations, including balanced parentheses."""
-    for match in INLINE_LINK_START_RE.finditer(text):
-        start = match.end()
+    """Yield inline destinations with nested labels and balanced parentheses."""
+    label_depth = 0
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "\\":
+            index += 2
+            continue
+        if character == "[":
+            label_depth += 1
+        if character != "]" or not label_depth:
+            index += 1
+            continue
+        label_depth -= 1
+        if text[index + 1 : index + 2] != "(":
+            index += 1
+            continue
+
+        start = index + 2
         depth = 1
         escaped = False
         for index in range(start, len(text)):
@@ -78,6 +93,7 @@ def markdown_inline_targets(text: str):
                 if depth == 0:
                     yield text[start:index]
                     break
+        index += 1
 
 
 def rendered_markdown_lines(text: str):
