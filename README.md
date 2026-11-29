@@ -71,8 +71,8 @@ There are two paths: connect a runner on your machine to an existing Autop insta
 
 ## Feedback
 
-Ideas, missing workflows and setup problems are welcome at the [feedback home](https://github.com/autop-dev/autop/issues/new/choose). A short description is enough.
+Ideas, missing workflows and setup problems are welcome at the [feedback home](https://github.com/autop-dev/autop/issues/new/choose). A short description is enough. See [CONTRIBUTING.md](CONTRIBUTING.md) for feedback and code contribution routes.
 
 ## Security
 
-Please report suspected vulnerabilities through the [private security channel](https://github.com/autop-dev/autop/security/advisories/new). Do not open a public issue.
+Please report suspected vulnerabilities through the [private security channel](https://github.com/autop-dev/autop/security/advisories/new). See [SECURITY.md](SECURITY.md) for what to include. Do not open a public issue.

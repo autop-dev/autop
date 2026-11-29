@@ -1,0 +1,22 @@
+name: Feature idea
+description: Something you want Autop to do, or do differently. A short description is enough.
+labels: ["idea"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What were you trying to get done?
+    validations:
+      required: true
+  - type: textarea
+    id: current-approach
+    attributes:
+      label: How do you handle it today?
+    validations:
+      required: false
+  - type: textarea
+    id: helpful-outcome
+    attributes:
+      label: What outcome would help?
+    validations:
+      required: false
