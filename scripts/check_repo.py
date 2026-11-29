@@ -169,24 +169,8 @@ def markdown_anchors(text: str) -> set[str]:
     anchors = set()
     slug_counts: dict[str, int] = {}
     previous_line = ""
-    fence_character = ""
-    fence_length = 0
 
-    for line in text.splitlines():
-        fence_match = FENCE_RE.match(line)
-        if fence_match:
-            marker = fence_match.group(1)
-            if not fence_character:
-                fence_character = marker[0]
-                fence_length = len(marker)
-            elif marker[0] == fence_character and len(marker) >= fence_length:
-                fence_character = ""
-                fence_length = 0
-            previous_line = ""
-            continue
-        if fence_character:
-            continue
-
+    for line in rendered_markdown_lines(text):
         anchors.update(
             html.unescape(next(group for group in match.groups() if group))
             for match in HTML_ANCHOR_RE.finditer(line)

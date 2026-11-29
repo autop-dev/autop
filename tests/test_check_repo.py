@@ -258,6 +258,18 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link fragment: #nonexistent", result.stdout)
 
+    def test_heading_in_html_comment_does_not_resolve_fragment(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n<!--\n## Hidden\n-->\n[Missing](#hidden)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link fragment: #hidden", result.stdout)
+
     def test_missing_destination_fragment_named(self):
         temporary, root = self.mutated_repository()
         with temporary:
