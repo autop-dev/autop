@@ -225,6 +225,21 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link: docs/not-there.md", result.stdout)
 
+    def test_broken_link_after_unterminated_candidate_named(self):
+        for separator in (" ", "\n"):
+            with self.subTest(separator=separator):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / "README.md"
+                    path.write_text(
+                        path.read_text(encoding="utf-8")
+                        + f"\n[unfinished]({separator}[guide](docs/missing.md)\n",
+                        encoding="utf-8",
+                    )
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
     def test_broken_outer_destination_in_nested_image_link_named(self):
         for label in (
             "![badge](https://autop.dev/badge.svg)",

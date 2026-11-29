@@ -80,8 +80,8 @@ def markdown_inline_targets(text: str):
         start = index + 2
         depth = 1
         escaped = False
-        for index in range(start, len(text)):
-            character = text[index]
+        for end in range(start, len(text)):
+            character = text[end]
             if escaped:
                 escaped = False
             elif character == "\\":
@@ -91,8 +91,10 @@ def markdown_inline_targets(text: str):
             elif character == ")":
                 depth -= 1
                 if depth == 0:
-                    yield text[start:index]
+                    yield text[start:end]
+                    index = end
                     break
+        # A failed candidate must not hide later links in its unfinished text.
         index += 1
 
 
