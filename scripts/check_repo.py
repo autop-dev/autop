@@ -85,6 +85,14 @@ CLAIMS = (
     "Autop is open source under the Apache-2.0 licence",
     "issues needing a human decision are labelled and wait",
 )
+HANDOFF_HEADINGS = (
+    "What changed",
+    "What was verified",
+    "Publication blockers",
+    "Before making anything public",
+    "Publish",
+    "After",
+)
 
 
 class HTMLLinkParser(HTMLParser):
@@ -611,6 +619,25 @@ def check_launch_kit(root: Path) -> list[str]:
     return problems
 
 
+def check_handoff(root: Path) -> list[str]:
+    path = root / "launch" / "HANDOFF.md"
+    if not path.is_file():
+        return ["launch/HANDOFF.md: required handoff is missing"]
+    text = "\n".join(rendered_markdown_lines(path.read_text(encoding="utf-8")))
+    positions = []
+    problems = []
+    for heading in HANDOFF_HEADINGS:
+        match = re.search(rf"^## {re.escape(heading)}\s*$", text, re.MULTILINE)
+        if match is None:
+            problems.append(f"launch/HANDOFF.md: missing section '{heading}'")
+        else:
+            positions.append((heading, match.start()))
+    for (heading, position), (_next_heading, next_position) in zip(positions, positions[1:]):
+        if next_position < position:
+            problems.append(f"launch/HANDOFF.md: section out of order '{heading}'")
+    return problems
+
+
 def run_checks(root: Path) -> list[str]:
     checks = (
         check_required_files,
@@ -623,6 +650,7 @@ def run_checks(root: Path) -> list[str]:
         check_forbidden_strings,
         check_guides,
         check_launch_kit,
+        check_handoff,
     )
     return [problem for check in checks for problem in check(root)]
 
