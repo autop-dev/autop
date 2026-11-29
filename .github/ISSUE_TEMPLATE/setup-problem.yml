@@ -1,0 +1,29 @@
+name: Setup problem
+description: You followed a guide and got stuck.
+labels: ["setup"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not paste tokens, keys or enrolment values.
+  - type: dropdown
+    id: path
+    attributes:
+      label: Which path were you following?
+      options:
+        - Connecting a runner to an existing Autop instance
+        - Hosting Autop myself
+        - Not sure
+    validations:
+      required: false
+  - type: input
+    id: stopped-step
+    attributes:
+      label: Which step did it stop at?
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: What did you see?
+    validations:
+      required: false

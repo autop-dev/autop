@@ -16,6 +16,8 @@ REQUIRED_FILES = (
     "README.md",
     "LICENSE",
     "NOTICE",
+    "SECURITY.md",
+    "CONTRIBUTING.md",
     "AGENTS.md",
     "docs/release-scope.md",
 )
@@ -180,6 +182,93 @@ def check_readme_headings(root: Path) -> list[str]:
     return problems
 
 
+def issue_form_elements(path: Path) -> list[tuple[str, bool]]:
+    """Return top-level form element types and whether each is required."""
+    elements: list[tuple[str, bool]] = []
+    current_type: str | None = None
+    required = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        type_match = re.match(r"^  - type:\s*(\S+)\s*$", line)
+        if type_match:
+            if current_type is not None:
+                elements.append((current_type, required))
+            current_type = type_match.group(1)
+            required = False
+        elif re.match(r"^  -(?:\s|$)", line):
+            if current_type is not None:
+                elements.append((current_type, required))
+            elements.append(("<unrecognized>", False))
+            current_type = None
+            required = False
+        elif current_type is not None and re.match(r"^\s+required:\s*true\s*$", line):
+            required = True
+    if current_type is not None:
+        elements.append((current_type, required))
+    return elements
+
+
+def form_has_label(path: Path, expected: str) -> bool:
+    match = re.search(r"^labels:\s*\[([^\]]*)\]\s*$", path.read_text(encoding="utf-8"), re.MULTILINE)
+    if match is None:
+        return False
+    labels = [label.strip().strip("'\"") for label in match.group(1).split(",")]
+    return expected in labels
+
+
+def check_issue_forms(root: Path) -> list[str]:
+    problems = []
+    forms = (
+        (".github/ISSUE_TEMPLATE/feature-idea.yml", ["textarea", "textarea", "textarea"], [True, False, False], "idea"),
+        (".github/ISSUE_TEMPLATE/setup-problem.yml", ["markdown", "dropdown", "input", "textarea"], [False, False, True, False], "setup"),
+    )
+    for name, expected_types, expected_required, expected_label in forms:
+        path = root / name
+        if not path.is_file():
+            problems.append(f"{name}: issue form is missing")
+            continue
+        elements = issue_form_elements(path)
+        types = [element_type for element_type, _required in elements]
+        required = [is_required for _element_type, is_required in elements]
+        if types != expected_types:
+            problems.append(f"{name}: expected form element types {expected_types}")
+        if required != expected_required:
+            problems.append(f"{name}: required questions do not match the contract")
+        if not form_has_label(path, expected_label):
+            problems.append(f"{name}: expected label '{expected_label}'")
+    return problems
+
+
+def check_issue_chooser(root: Path) -> list[str]:
+    name = ".github/ISSUE_TEMPLATE/config.yml"
+    path = root / name
+    if not path.is_file():
+        return [f"{name}: issue chooser configuration is missing"]
+    text = path.read_text(encoding="utf-8")
+    problems = []
+    if re.search(r"^blank_issues_enabled:\s*false\s*$", text, re.MULTILINE) is None:
+        problems.append(f"{name}: blank issues must be disabled")
+    contact_names = re.findall(r"^  - name:\s*(.+?)\s*$", text, re.MULTILINE)
+    contact_urls = re.findall(r"^    url:\s*(\S+)\s*$", text, re.MULTILINE)
+    if contact_names != ["Report a security vulnerability"] or len(contact_urls) != 1:
+        problems.append(f"{name}: expected one private security contact link")
+    elif not contact_urls[0].endswith("/security/advisories/new"):
+        problems.append(f"{name}: security contact must use the private security channel")
+    return problems
+
+
+def check_feedback_and_security_routes(root: Path) -> list[str]:
+    expected_urls = {
+        "CONTRIBUTING.md": "https://github.com/autop-dev/autop/issues/new/choose",
+        "SECURITY.md": "https://github.com/autop-dev/autop/security/advisories/new",
+    }
+    problems = []
+    for name, expected_url in expected_urls.items():
+        path = root / name
+        if path.is_file() and expected_url not in path.read_text(encoding="utf-8"):
+            problems.append(f"{name}: missing required route {expected_url}")
+    return problems
+
+
 def public_files(root: Path):
     for path in root.rglob("*"):
         if not path.is_file() or any(part in SKIPPED_PARTS for part in path.relative_to(root).parts):
@@ -323,6 +412,9 @@ def run_checks(root: Path) -> list[str]:
         check_required_files,
         check_license,
         check_readme_headings,
+        check_issue_forms,
+        check_issue_chooser,
+        check_feedback_and_security_routes,
         check_relative_links,
         check_forbidden_strings,
     )
