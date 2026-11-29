@@ -211,6 +211,49 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
 
+    def test_missing_same_file_fragment_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(path.read_text(encoding="utf-8") + "\n[Missing](#nonexistent)\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link fragment: #nonexistent", result.stdout)
+
+    def test_missing_destination_fragment_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[Missing](docs/release-scope.md#nonexistent)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "README.md: broken relative link fragment: docs/release-scope.md#nonexistent",
+                result.stdout,
+            )
+
+    def test_heading_and_explicit_anchor_fragments_resolve(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            destination = root / "docs" / "anchors.md"
+            destination.write_text(
+                "# Repeated heading\n\n# Repeated heading\n\n<a id=\"named-anchor\"></a>\n",
+                encoding="utf-8",
+            )
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8")
+                + "\n[Heading](docs/anchors.md#repeated-heading)\n"
+                + "[Duplicate](docs/anchors.md#repeated-heading-1)\n"
+                + "[Explicit](docs/anchors.md#named-anchor)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_forbidden_string_named(self):
         temporary, root = self.mutated_repository()
         with temporary:

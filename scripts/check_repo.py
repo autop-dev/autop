@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import html
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -28,6 +30,16 @@ README_HEADINGS = (
 SKIPPED_PARTS = {".git", ".autop", "__pycache__"}
 LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))", re.MULTILINE)
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$")
+SETEXT_HEADING_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+HTML_ANCHOR_RE = re.compile(
+    r"<a\b[^>]*\b(?:id|name)\s*=\s*(?:\"([^\"]+)\"|'([^']+)'|([^\s\"'=<>`]+))",
+    re.IGNORECASE,
+)
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]+\)")
+REFERENCE_LABEL_RE = re.compile(r"!?\[([^\]]*)\]\[[^\]]*\]")
 IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
@@ -83,8 +95,68 @@ def read_text(path: Path) -> str | None:
         return None
 
 
+def github_heading_slug(heading: str) -> str:
+    heading = INLINE_LINK_RE.sub(r"\1", heading)
+    heading = REFERENCE_LABEL_RE.sub(r"\1", heading)
+    heading = HTML_TAG_RE.sub("", heading)
+    heading = html.unescape(heading).replace("`", "").strip().lower()
+    heading = "".join(
+        character
+        for character in heading
+        if character in "-_" or unicodedata.category(character)[0] not in {"P", "S"}
+    )
+    return re.sub(r"\s+", "-", heading)
+
+
+def markdown_anchors(text: str) -> set[str]:
+    anchors = set()
+    slug_counts: dict[str, int] = {}
+    previous_line = ""
+    fence_character = ""
+    fence_length = 0
+
+    for line in text.splitlines():
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if not fence_character:
+                fence_character = marker[0]
+                fence_length = len(marker)
+            elif marker[0] == fence_character and len(marker) >= fence_length:
+                fence_character = ""
+                fence_length = 0
+            previous_line = ""
+            continue
+        if fence_character:
+            continue
+
+        anchors.update(
+            html.unescape(next(group for group in match.groups() if group))
+            for match in HTML_ANCHOR_RE.finditer(line)
+        )
+
+        heading = None
+        atx_match = ATX_HEADING_RE.match(line)
+        if atx_match:
+            heading = re.sub(r"[ \t]+#+[ \t]*$", "", atx_match.group(1)).strip()
+        elif SETEXT_HEADING_RE.match(line) and previous_line.strip():
+            heading = previous_line.strip()
+
+        if heading:
+            base_slug = github_heading_slug(heading)
+            if base_slug:
+                duplicate_number = slug_counts.get(base_slug, 0)
+                slug_counts[base_slug] = duplicate_number + 1
+                anchors.add(base_slug if duplicate_number == 0 else f"{base_slug}-{duplicate_number}")
+
+        previous_line = line
+
+    return anchors
+
+
 def check_relative_links(root: Path) -> list[str]:
     problems = []
+    anchor_cache: dict[Path, set[str]] = {}
     for path in public_files(root):
         if path.suffix.lower() != ".md":
             continue
@@ -102,12 +174,10 @@ def check_relative_links(root: Path) -> list[str]:
             else:
                 target = raw_target.split(maxsplit=1)[0]
             parsed = urlsplit(target)
-            if parsed.scheme or parsed.netloc or target.startswith("#"):
+            if parsed.scheme or parsed.netloc:
                 continue
             relative = unquote(parsed.path)
-            if not relative:
-                continue
-            resolved = (path.parent / relative).resolve()
+            resolved = (path.parent / relative).resolve() if relative else path.resolve()
             try:
                 resolved.relative_to(root.resolve())
             except ValueError:
@@ -115,6 +185,16 @@ def check_relative_links(root: Path) -> list[str]:
                 continue
             if not resolved.exists():
                 problems.append(f"{path.relative_to(root)}: broken relative link: {target}")
+                continue
+            if parsed.fragment:
+                if resolved not in anchor_cache:
+                    destination_text = read_text(resolved)
+                    anchor_cache[resolved] = (
+                        markdown_anchors(destination_text) if destination_text is not None else set()
+                    )
+                fragment = html.unescape(unquote(parsed.fragment))
+                if fragment not in anchor_cache[resolved]:
+                    problems.append(f"{path.relative_to(root)}: broken relative link fragment: {target}")
     return problems
 
 
