@@ -73,8 +73,6 @@ def public_files(root: Path):
     for path in root.rglob("*"):
         if not path.is_file() or any(part in SKIPPED_PARTS for part in path.relative_to(root).parts):
             continue
-        if path.name.endswith(".lock"):
-            continue
         yield path
 
 

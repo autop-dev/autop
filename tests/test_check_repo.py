@@ -220,6 +220,15 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("NOTICE:3: forbidden wording is forbidden", result.stdout)
 
+    def test_forbidden_string_in_lock_file_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "dependencies.lock"
+            path.write_text("All rights " + "reserved\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("dependencies.lock:1: forbidden wording is forbidden", result.stdout)
+
     def test_license_is_unmodified_apache(self):
         digest = hashlib.sha256((ROOT / "LICENSE").read_bytes()).hexdigest()
         self.assertEqual(digest, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")
