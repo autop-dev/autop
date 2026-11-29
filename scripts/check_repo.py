@@ -62,6 +62,29 @@ GUIDE_HOST_RE = re.compile(
     re.IGNORECASE,
 )
 PATH_SUFFIXES = {"env", "json", "md", "pem", "py", "sh", "toml", "txt", "yaml", "yml"}
+LAUNCH_REPOSITORIES = ("autop", "runner", "atc", "web", "landing", "skills", "control")
+TOPIC_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,49}$")
+FEEDBACK_QUESTION = (
+    "Which step between picking up an issue and merging the PR do you still handle by hand?"
+)
+CLAIMS = (
+    "the runner only makes outbound connections",
+    "provider login is never read, copied or proxied",
+    "the control plane never clones and never calls a model",
+    "which coding-agent CLIs are driven (expected: Claude Code, Codex, Gemini CLI)",
+    "a second model reviews and the agent revises",
+    "Todo cards with a priority label are eligible and picked in priority order",
+    "epics use native sub-issues and blocked-by links set work order",
+    "control-plane leases use PostgreSQL fencing epochs",
+    "the control plane uses FastAPI and PostgreSQL",
+    "the console uses React and TypeScript",
+    "automerge is optional and per project",
+    "three GitHub Apps and what each does",
+    "how someone gets access to the hosted instance (open sign-in, or waitlist)",
+    "what is and is not packaged for independent hosting",
+    "Autop is open source under the Apache-2.0 licence",
+    "issues needing a human decision are labelled and wait",
+)
 
 
 class HTMLLinkParser(HTMLParser):
@@ -519,6 +542,75 @@ def check_guides(root: Path) -> list[str]:
     return problems
 
 
+def check_launch_kit(root: Path) -> list[str]:
+    required = (
+        "launch/github-about.md",
+        "launch/discovery.md",
+        "launch/org-profile/README.md",
+        "launch/pins.md",
+        "launch/release.md",
+        "launch/announcements.md",
+        "launch/claims.md",
+    )
+    problems = [f"{name}: required launch file is missing" for name in required if not (root / name).is_file()]
+
+    about_path = root / "launch/github-about.md"
+    if about_path.is_file():
+        records = {}
+        names = []
+        for match in re.finditer(r"^## (\S+)\n(.*?)(?=^## |\Z)", about_path.read_text(encoding="utf-8"), re.MULTILINE | re.DOTALL):
+            fields = dict(re.findall(r"^(Description|Website|Topics):\s*(.*)$", match.group(2), re.MULTILINE))
+            names.append(match.group(1))
+            records[match.group(1)] = fields
+        if tuple(names) != LAUNCH_REPOSITORIES:
+            problems.append("launch/github-about.md: expected one ordered entry for every public repository")
+        for repository, fields in records.items():
+            description = fields.get("Description", "")
+            topics = [topic.strip().strip("`") for topic in fields.get("Topics", "").split(",") if topic.strip()]
+            if set(fields) != {"Description", "Website", "Topics"} or not description or not topics:
+                problems.append(f"launch/github-about.md: {repository} must have description, website and topics")
+            if len(description) > 350:
+                problems.append(f"launch/github-about.md: {repository} description exceeds 350 characters")
+            if fields.get("Website") != "https://autop.dev":
+                problems.append(f"launch/github-about.md: {repository} website must be https://autop.dev")
+            if len(topics) > 20:
+                problems.append(f"launch/github-about.md: {repository} has more than 20 topics")
+            for topic in topics:
+                if TOPIC_RE.fullmatch(topic) is None:
+                    problems.append(f"launch/github-about.md: {repository} has malformed topic '{topic}'")
+
+    announcements_path = root / "launch/announcements.md"
+    if announcements_path.is_file():
+        text = announcements_path.read_text(encoding="utf-8")
+        blocks = dict(re.findall(r"^## (LinkedIn|X|Show HN title|Show HN text)\s*\n+```[^\n]*\n(.*?)\n```", text, re.MULTILINE | re.DOTALL))
+        for heading in ("LinkedIn", "X", "Show HN title", "Show HN text"):
+            if heading not in blocks:
+                problems.append(f"launch/announcements.md: missing fenced {heading} block")
+        for heading, limit in (("LinkedIn", 1300), ("X", 280)):
+            if heading in blocks and len(blocks[heading]) > limit:
+                problems.append(f"launch/announcements.md: {heading} post exceeds {limit} characters")
+        title = blocks.get("Show HN title", "")
+        if not title or not title.startswith("Show HN:") or len(title) > 80:
+            problems.append("launch/announcements.md: Show HN title must start 'Show HN:' and be at most 80 characters")
+        for heading in ("LinkedIn", "X", "Show HN text"):
+            lines = [line for line in blocks.get(heading, "").splitlines() if line.strip()]
+            if not lines or lines[-1] != FEEDBACK_QUESTION:
+                problems.append(f"launch/announcements.md: {heading} must end with the feedback question")
+
+    claims_path = root / "launch/claims.md"
+    if claims_path.is_file():
+        rows = {
+            cells[0]
+            for line in claims_path.read_text(encoding="utf-8").splitlines()
+            if line.startswith("|") and not line.startswith("|---")
+            if len(cells := [cell.strip() for cell in line.strip("|").split("|")]) >= 3
+        }
+        for claim in CLAIMS:
+            if claim not in rows:
+                problems.append(f"launch/claims.md: missing claim row '{claim}'")
+    return problems
+
+
 def run_checks(root: Path) -> list[str]:
     checks = (
         check_required_files,
@@ -530,6 +622,7 @@ def run_checks(root: Path) -> list[str]:
         check_relative_links,
         check_forbidden_strings,
         check_guides,
+        check_launch_kit,
     )
     return [problem for check in checks for problem in check(root)]
 

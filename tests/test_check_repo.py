@@ -641,6 +641,111 @@ This is the planned public-release scope for the Autop repositories.
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(name, result.stdout)
 
+    def test_about_texts_and_topics_within_limits(self):
+        text = (ROOT / "launch" / "github-about.md").read_text(encoding="utf-8")
+        records = re.findall(r"^## (\S+)\nDescription: (.+)\nWebsite: (.+)\nTopics: (.+)$", text, re.MULTILINE)
+        self.assertEqual([record[0] for record in records], ["autop", "runner", "atc", "web", "landing", "skills", "control"])
+        for _repository, description, website, raw_topics in records:
+            self.assertLessEqual(len(description), 350)
+            self.assertEqual(website, "https://autop.dev")
+            topics = [topic.strip() for topic in raw_topics.split(",")]
+            self.assertLessEqual(len(topics), 20)
+            for topic in topics:
+                self.assertRegex(topic, r"^[a-z0-9][a-z0-9-]{0,49}$")
+
+    def test_discovery_records_four_phrases_and_tag_distinction(self):
+        text = (ROOT / "launch" / "discovery.md").read_text(encoding="utf-8")
+        for phrase, verdict in (
+            ("coding agent orchestration", "accurate"),
+            ("GitHub Projects automation", "accurate"),
+            ("AI code review", "partly accurate"),
+            ("self-hosted coding agent", "partly accurate"),
+        ):
+            self.assertRegex(text, rf"(?m)^\| {re.escape(phrase)} \| {verdict} \| .+ \| .+ \| .+ \|$")
+        self.assertIn("Topics aid discovery", text)
+        self.assertIn("Version tags name releases", text)
+
+    def test_org_profile_and_pin_order(self):
+        profile = (ROOT / "launch" / "org-profile" / "README.md").read_text(encoding="utf-8")
+        for expected in ("Autop is a development autopilot", "**Start here:", "Tell us here", "autop-dev/autop/issues/new/choose"):
+            self.assertIn(expected, profile)
+        for repository in ("autop", "runner", "atc", "web", "skills", "control", "landing"):
+            self.assertIn(f"https://github.com/autop-dev/{repository}", profile)
+        pins = (ROOT / "launch" / "pins.md").read_text(encoding="utf-8")
+        positions = [pins.index(f"`{repository}`") for repository in ("autop", "runner", "atc", "web", "skills", "control")]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_release_records_tags_and_recommendation(self):
+        text = (ROOT / "launch" / "release.md").read_text(encoding="utf-8")
+        for repository in ("autop", "runner", "atc", "web", "landing", "skills", "control"):
+            self.assertRegex(text, rf"(?m)^\| `{repository}` \|")
+        for expected in ("`v0.2.48`", "`2026.12`", "Autop is open source", "0.2.48", "`bdfc724`", "`7b5ac8d`"):
+            self.assertIn(expected, text)
+        self.assertIn("each component keeps its own versioning", text)
+
+    def test_announcements_within_limits_and_end_with_question(self):
+        text = (ROOT / "launch" / "announcements.md").read_text(encoding="utf-8")
+        blocks = dict(re.findall(r"^## (LinkedIn|X|Show HN title|Show HN text)\s*\n+```[^\n]*\n(.*?)\n```", text, re.MULTILINE | re.DOTALL))
+        self.assertLessEqual(len(blocks["LinkedIn"]), 1300)
+        self.assertLessEqual(len(blocks["X"]), 280)
+        self.assertTrue(blocks["Show HN title"].startswith("Show HN:"))
+        self.assertLessEqual(len(blocks["Show HN title"]), 80)
+        self.assertIn("I built Autop for my projects", blocks["X"])
+        self.assertIn("I opened it so others can run it, change it", blocks["X"])
+        question = "Which step between picking up an issue and merging the PR do you still handle by hand?"
+        for heading in ("LinkedIn", "X", "Show HN text"):
+            self.assertEqual([line for line in blocks[heading].splitlines() if line.strip()][-1], question)
+
+    def test_every_claim_has_a_row(self):
+        text = (ROOT / "launch" / "claims.md").read_text(encoding="utf-8")
+        claims = (
+            "the runner only makes outbound connections",
+            "provider login is never read, copied or proxied",
+            "the control plane never clones and never calls a model",
+            "which coding-agent CLIs are driven (expected: Claude Code, Codex, Gemini CLI)",
+            "a second model reviews and the agent revises",
+            "Todo cards with a priority label are eligible and picked in priority order",
+            "epics use native sub-issues and blocked-by links set work order",
+            "control-plane leases use PostgreSQL fencing epochs",
+            "the control plane uses FastAPI and PostgreSQL",
+            "the console uses React and TypeScript",
+            "automerge is optional and per project",
+            "three GitHub Apps and what each does",
+            "how someone gets access to the hosted instance (open sign-in, or waitlist)",
+            "what is and is not packaged for independent hosting",
+            "Autop is open source under the Apache-2.0 licence",
+            "issues needing a human decision are labelled and wait",
+        )
+        for claim in claims:
+            self.assertRegex(text, rf"(?m)^\| {re.escape(claim)} \| (?:Supported|Waitlist|The source)")
+        for claim, sources in (
+            ("the control plane uses FastAPI and PostgreSQL", ("`atc/pyproject.toml`", "`atc/deploy/compose.yml`")),
+            ("the console uses React and TypeScript", ("`web/package.json`", "`web/tsconfig.json`")),
+            ("issues needing a human decision are labelled and wait", ("`runner/README.md`", "`control/AGENTS.md`")),
+        ):
+            row = next(line for line in text.splitlines() if line.startswith(f"| {claim} |"))
+            for source in sources:
+                self.assertIn(source, row)
+        self.assertIn("No contract claim was removed", text)
+
+    def test_overlong_about_bad_topic_long_title_missing_question_fail(self):
+        question = "Which step between picking up an issue and merging the PR do you still handle by hand?"
+        cases = (
+            ("launch/github-about.md", lambda text: re.sub(r"(?m)^Description: .+$", "Description: " + "x" * 351, text, count=1)),
+            ("launch/github-about.md", lambda text: text.replace("coding-agents", "Bad_topic", 1)),
+            ("launch/announcements.md", lambda text: text.replace("Show HN: Autop – GitHub issues to reviewed PRs, run by agents on your machine", "Show HN: " + "x" * 72, 1)),
+            ("launch/announcements.md", lambda text: text.replace(question, "What do you still handle by hand?", 1)),
+        )
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / name
+                    path.write_text(mutate(path.read_text(encoding="utf-8")), encoding="utf-8")
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(name, result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
