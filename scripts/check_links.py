@@ -84,6 +84,13 @@ def displayed_target(raw_target: str) -> str:
     return raw_target.split(maxsplit=1)[0]
 
 
+def readme_link_targets(text: str) -> set[str]:
+    """Collect README routes outside fenced code, comments and code spans."""
+    visible = "\n".join(check_repo.rendered_markdown_lines(text))
+    visible = re.sub(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)", " ", visible, flags=re.DOTALL)
+    return {displayed_target(target) for target in link_targets(visible)}
+
+
 def check_document_links(repository: str, root: Path, paths: list[Path]) -> list[str]:
     problems = []
     anchor_cache: dict[Path, set[str]] = {}
@@ -92,10 +99,14 @@ def check_document_links(repository: str, root: Path, paths: list[Path]) -> list
         if text is None:
             continue
         for target in dict.fromkeys(displayed_target(raw_target) for raw_target in link_targets(text)):
-            parsed = urlsplit(target)
             location = f"{repository}/{path.relative_to(root)}"
-            if parsed.scheme or parsed.netloc:
+            try:
+                parsed = urlsplit(target)
                 host = (parsed.hostname or "").lower()
+            except ValueError:
+                problems.append(f"{location}: malformed link: {target}")
+                continue
+            if parsed.scheme or parsed.netloc:
                 if host not in ALLOWED_HOSTS:
                     problems.append(f"{location}: unlisted host in link: {target}")
                 elif host == "github.com":
@@ -152,7 +163,7 @@ def repository_report(repository: str, root: Path, files: list[Path]) -> tuple[s
             problems.append(f"{repository}/{name}: required file is missing")
 
     readme = check_repo.read_text(root / "README.md") or ""
-    readme_targets = {displayed_target(target) for target in link_targets(readme)}
+    readme_targets = readme_link_targets(readme)
     canonical = CANONICAL_URL in readme_targets
     feedback = FEEDBACK_URL in readme_targets
     if not canonical:

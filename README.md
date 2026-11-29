@@ -58,6 +58,7 @@ Suggestions and feature ideas are welcome, even if you don't plan to write the c
 
 | Repository | Role |
 |---|---|
+| [`autop`](https://github.com/autop-dev/autop) | Start here: docs, architecture, feedback |
 | [`runner`](https://github.com/autop-dev/runner) | runs the jobs on your machine |
 | [`atc`](https://github.com/autop-dev/atc) | control plane and API |
 | [`web`](https://github.com/autop-dev/web) | console |

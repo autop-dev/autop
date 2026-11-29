@@ -88,6 +88,30 @@ class LinkCheckTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("unlisted host in link: ftp://example.invalid/file", result.stdout)
 
+    def test_malformed_urls_report_links_and_continue_checking(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            canonical, siblings = self.make_tree(Path(temporary))
+            for root in (canonical, siblings["runner"]):
+                with (root / "README.md").open("a", encoding="utf-8") as readme:
+                    readme.write(
+                        "[before](before.md)\n"
+                        "[malformed](https://[broken)\n"
+                        "[also malformed](https://[invalid]/docs)\n"
+                        "[after](after.md)\n"
+                    )
+
+            result = self.run_check(canonical, siblings)
+
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stderr, "")
+            for repository in ("autop", *SIBLINGS):
+                self.assertIn(f"{repository}: LICENSE=Apache-2.0", result.stdout)
+            for repository in ("autop", "runner"):
+                for target in ("https://[broken", "https://[invalid]/docs"):
+                    self.assertIn(f"{repository}/README.md: malformed link: {target}", result.stdout)
+                for target in ("before.md", "after.md"):
+                    self.assertIn(f"{repository}/README.md: broken relative link: {target}", result.stdout)
+
     def test_sibling_report_covers_licence_policy_links_and_forbidden_strings(self):
         with tempfile.TemporaryDirectory() as temporary:
             canonical, siblings = self.make_tree(Path(temporary))
@@ -150,6 +174,51 @@ class LinkCheckTests(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("landing/README.md: missing canonical repository link", result.stdout)
             self.assertNotIn("landing/README.md: missing feedback home link", result.stdout)
+
+    def test_code_only_readme_urls_do_not_satisfy_required_routes(self):
+        examples = (
+            f"`{CANONICAL}` and `{FEEDBACK}`",
+            f"``example `{CANONICAL}` `` and ``example `{FEEDBACK}` ``",
+            f"```text\n{CANONICAL}\n{FEEDBACK}\n```",
+            f"~~~markdown\n[Autop]({CANONICAL})\n[Feedback]({FEEDBACK})\n~~~",
+            f"`[Autop]({CANONICAL})` and `[Feedback]({FEEDBACK})`",
+            f"<!-- [Autop]({CANONICAL}) [Feedback]({FEEDBACK}) -->",
+        )
+        for example in examples:
+            with self.subTest(example=example), tempfile.TemporaryDirectory() as temporary:
+                canonical, siblings = self.make_tree(Path(temporary))
+                (siblings["landing"] / "README.md").write_text(
+                    f"# Landing\n\n{example}\n", encoding="utf-8"
+                )
+
+                result = self.run_check(canonical, siblings)
+
+                self.assertEqual(result.returncode, 1)
+                self.assertIn("README canonical=missing; README feedback=missing", result.stdout)
+                self.assertIn("landing/README.md: missing canonical repository link", result.stdout)
+                self.assertIn("landing/README.md: missing feedback home link", result.stdout)
+
+    def test_visible_readme_links_satisfy_required_routes_alongside_code(self):
+        links = (
+            f"[`Autop`]({CANONICAL})\n[Feedback]({FEEDBACK})",
+            f"[Autop][home]\n[Feedback][feedback]\n\n[home]: {CANONICAL}\n[feedback]: {FEEDBACK}",
+            f'<a href="{CANONICAL}">Autop</a>\n<a href="{FEEDBACK}">Feedback</a>',
+            f"<{CANONICAL}>\n<{FEEDBACK}>",
+            f"{CANONICAL}\n{FEEDBACK}",
+        )
+        for example in links:
+            with self.subTest(example=example), tempfile.TemporaryDirectory() as temporary:
+                canonical, siblings = self.make_tree(Path(temporary))
+                (siblings["landing"] / "README.md").write_text(
+                    f"# Landing\n\n`example`\n\n```text\nexample\n```\n\n{example}\n",
+                    encoding="utf-8",
+                )
+
+                result = self.run_check(canonical, siblings)
+
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                landing_report = next(line for line in result.stdout.splitlines() if line.startswith("landing:"))
+                self.assertIn("README canonical=ok; README feedback=ok", landing_report)
 
     def test_missing_sibling_is_not_checked_and_fails(self):
         with tempfile.TemporaryDirectory() as temporary:
