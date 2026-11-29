@@ -1,0 +1,421 @@
+from __future__ import annotations
+
+import hashlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CHECK = ROOT / "scripts" / "check_repo.py"
+HEADINGS = (
+    "Demo: one issue, from the board to a merged pull request",
+    "Why I built Autop",
+    "How it fits together",
+    "Repositories",
+    "Getting started",
+    "Feedback",
+    "Security",
+)
+
+
+class RepositoryCheckTests(unittest.TestCase):
+    def run_check(self, root: Path) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(CHECK), "--root", str(root)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+    def copy_repository(self, destination: Path) -> None:
+        shutil.copytree(
+            ROOT,
+            destination,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns(".git", ".autop", "__pycache__"),
+        )
+
+    def mutated_repository(self):
+        temporary = tempfile.TemporaryDirectory()
+        root = Path(temporary.name) / "repository"
+        self.copy_repository(root)
+        return temporary, root
+
+    def test_repository_passes(self):
+        result = self.run_check(ROOT)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip(), "ok")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        positions = [readme.index(f"## {heading}") for heading in HEADINGS]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_readme_opens_with_copy_and_fictional_lifecycle(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        opening = (
+            "# Autop\n\n"
+            "Autop is a development autopilot: put an issue on your GitHub Projects board, a coding agent on "
+            "your own machine implements it, a second model reviews it, the agent revises, and you get a pull "
+            "request that is ready to merge.\n\n"
+            "You decide what gets merged and when something needs your attention."
+        )
+        self.assertTrue(readme.startswith(opening))
+        self.assertIn(
+            "This is a demo with fictional names. It shows the stages a real issue goes through.",
+            readme,
+        )
+        for fictional_detail in (
+            "`acme/shop#42`",
+            "Add CSV export to the invoices page",
+            "`acme/shop#43`",
+        ):
+            self.assertIn(fictional_detail, readme)
+        stages = ("Board", "Implementation", "Draft pull request", "Review", "Revision", "Ready", "Merge")
+        positions = [readme.index(f"**{stage}.**") for stage in stages]
+        self.assertEqual(positions, sorted(positions))
+        for lifecycle_detail in (
+            "Status `Todo` and a priority label. Autop picks Todo cards in priority order.",
+            "claims the job, creates a worktree, and runs your coding-agent CLI on it",
+            "opens a draft pull request, `acme/shop#43`, as the Autop Coder app",
+            "findings are graded blocking, should or nit, and the verdict is posted on the pull request as the "
+            "Autop Reviewer app",
+            "the first review finds that the export ignores the date filter; the revision fixes it and adds a test",
+            "Required checks and approvals still gate the merge",
+            "Autop merges it if you turned automerge on for the project",
+            "the issue is labelled `needs-human` and waits for you",
+        ):
+            self.assertIn(lifecycle_detail, readme)
+
+    def test_readme_has_founder_copy(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        founder_copy = (
+            "I built Autop for my own projects. I wanted to be able to put an issue on my GitHub board, let a "
+            "coding agent on my machine pick it up, and come back to a pull request that had already been through "
+            "review and revision. I still wanted to decide what gets merged and when something needs my attention.\n\n"
+            "I use Autop for my own work, and that's enough reason for me to keep building it. I'm opening the "
+            "source because I'd like other developers to be able to run it, see how it works, and change the parts "
+            "that don't fit how they work. I'm also curious what I've missed by building it around my own projects.\n\n"
+            "Suggestions and feature ideas are welcome, even if you don't plan to write the code yourself. If you "
+            "try Autop and get stuck, I'd like to know where. If you want it to do something new, tell me what you "
+            "were trying to get done and how you handle it today. That gives me something concrete to design around."
+        )
+        self.assertIn(founder_copy, readme)
+
+    def test_readme_has_architecture_and_credential_boundaries(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        architecture = """```
+ GitHub (your organisation)
+   issues · Projects board · pull requests
+        │  webhooks                      ▲  push / pull request / review verdict
+        ▼                                │  as the Autop GitHub Apps
+ Control plane (atc)                     │
+   schedules jobs · holds leases · moves the board
+   posts review verdicts · merges · no model calls, no clones
+        ▲
+        │  outbound long-poll (the runner only connects out)
+        │
+ Your machine (runner, `autop`)
+   clones and worktrees · your coding-agent CLI · hooks and command guards
+   your provider login stays here
+```"""
+        self.assertIn(architecture, readme)
+        for boundary in (
+            "**On your machine.** The runner (`autop`), the repository clones and worktrees",
+            "Claude Code, Codex or Gemini CLI—run on your machine. Every model call happens here.",
+            "**In the control plane.** Scheduling, leases, the board, review-verdict posting, merges, and the "
+            "private keys of the three GitHub Apps live in the control plane.",
+            "It never clones a repository and never calls a model. State lives in PostgreSQL.",
+            "**Where credentials stay.** Your provider CLI login and keys stay on your machine; the runner does "
+            "not read, copy or proxy them, and they are never sent to the control plane.",
+            "Publishing uses short-lived, per-job GitHub App tokens that the runner fetches on demand and does not store.",
+        ):
+            self.assertIn(boundary, readme)
+
+    def test_readme_has_repository_roles_urls_and_user_paths(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        repository_rows = (
+            "| [`runner`](https://github.com/autop-dev/runner) | runs the jobs on your machine |",
+            "| [`atc`](https://github.com/autop-dev/atc) | control plane and API |",
+            "| [`web`](https://github.com/autop-dev/web) | console |",
+            "| [`landing`](https://github.com/autop-dev/landing) | public site |",
+            "| [`skills`](https://github.com/autop-dev/skills) | skills for filing work from your own agent |",
+            "| [`control`](https://github.com/autop-dev/control) | how Autop develops itself |",
+        )
+        for row in repository_rows:
+            self.assertIn(row, readme)
+        self.assertIn(
+            "There are two paths: connect a runner on your machine to an existing Autop instance, or host Autop "
+            "independently from source.",
+            readme,
+        )
+        self.assertIn("https://github.com/autop-dev/autop/issues/new/choose", readme)
+        self.assertIn("https://github.com/autop-dev/autop/security/advisories/new", readme)
+
+    def test_notice_and_release_scope_match_contract(self):
+        self.assertEqual((ROOT / "NOTICE").read_text(encoding="utf-8"), "Autop\nCopyright 2026 The Autop Authors\n")
+        expected_scope = """# Release scope
+
+This is the planned public-release scope for the Autop repositories.
+
+| Repository | Public at launch | Reason |
+|---|---|---|
+| `autop` | yes | canonical entry point for product documentation, architecture and feedback |
+| `runner` | yes | the component every user installs; it is already distributed |
+| `atc` | yes | control plane source, needed to understand scheduling, leases and review posting and to host independently |
+| `web` | yes | console source, needed for an independent installation |
+| `landing` | yes | source of the public website |
+| `skills` | yes (already) | public authoring skills |
+| `control` | yes | development playbook and specifications showing how Autop develops itself |
+| `skills_old` | no | a superseded copy, archived |
+"""
+        self.assertEqual((ROOT / "docs" / "release-scope.md").read_text(encoding="utf-8"), expected_scope)
+
+    def test_missing_required_file_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            (root / "NOTICE").unlink()
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("NOTICE: required file is missing", result.stdout)
+
+    def test_missing_readme_section_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            text = path.read_text(encoding="utf-8").replace("## Feedback", "## Contact")
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: missing section 'Feedback'", result.stdout)
+
+    def test_readme_section_in_fenced_code_is_missing(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "## Feedback",
+                "```markdown\n## Feedback\n```",
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: missing section 'Feedback'", result.stdout)
+
+    def test_readme_section_in_html_comment_is_missing(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "## Feedback",
+                "<!--\n## Feedback\n-->",
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: missing section 'Feedback'", result.stdout)
+
+    def test_broken_relative_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(path.read_text(encoding="utf-8") + "\n[Missing](docs/not-there.md)\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/not-there.md", result.stdout)
+
+    def test_broken_link_after_unterminated_candidate_named(self):
+        for separator in (" ", "\n"):
+            with self.subTest(separator=separator):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / "README.md"
+                    path.write_text(
+                        path.read_text(encoding="utf-8")
+                        + f"\n[unfinished]({separator}[guide](docs/missing.md)\n",
+                        encoding="utf-8",
+                    )
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_outer_destination_in_nested_image_link_named(self):
+        for label in (
+            "![badge](https://autop.dev/badge.svg)",
+            "[status] ![badge](https://autop.dev/badge.svg)",
+            r"![badge \[status\]](https://autop.dev/badge.svg)",
+        ):
+            with self.subTest(label=label):
+                temporary, root = self.mutated_repository()
+                with temporary:
+                    path = root / "README.md"
+                    path.write_text(
+                        path.read_text(encoding="utf-8") + f"\n[{label}](docs/missing.md)\n",
+                        encoding="utf-8",
+                    )
+                    result = self.run_check(root)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_inner_image_in_nested_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[![badge](docs/missing.svg)](https://autop.dev)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.svg", result.stdout)
+
+    def test_nested_image_link_with_existing_destinations_passes(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            (root / "docs" / "badge.svg").write_text("<svg></svg>\n", encoding="utf-8")
+            (root / "docs" / "guide(v2).md").write_text("# Guide\n", encoding="utf-8")
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[![badge](docs/badge.svg)](docs/guide(v2).md#guide)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_relative_link_with_balanced_parentheses_passes(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            destination = root / "docs" / "guide(v2).md"
+            destination.write_text("# Guide\n", encoding="utf-8")
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[Guide](docs/guide(v2).md)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_broken_reference_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[Guide][setup]\n\n[setup]: docs/missing.md\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_html_relative_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + '\n<a href="docs/missing.md">Guide</a>\n',
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_html_relative_image_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + '\n<img src="docs/missing.png" alt="Missing">\n',
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.png", result.stdout)
+
+    def test_missing_same_file_fragment_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(path.read_text(encoding="utf-8") + "\n[Missing](#nonexistent)\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link fragment: #nonexistent", result.stdout)
+
+    def test_heading_in_html_comment_does_not_resolve_fragment(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n<!--\n## Hidden\n-->\n[Missing](#hidden)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link fragment: #hidden", result.stdout)
+
+    def test_missing_destination_fragment_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + "\n[Missing](docs/release-scope.md#nonexistent)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "README.md: broken relative link fragment: docs/release-scope.md#nonexistent",
+                result.stdout,
+            )
+
+    def test_heading_and_explicit_anchor_fragments_resolve(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            destination = root / "docs" / "anchors.md"
+            destination.write_text(
+                "# Repeated heading\n\n# Repeated heading\n\n<a id=\"named-anchor\"></a>\n",
+                encoding="utf-8",
+            )
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8")
+                + "\n[Heading](docs/anchors.md#repeated-heading)\n"
+                + "[Duplicate](docs/anchors.md#repeated-heading-1)\n"
+                + "[Explicit](docs/anchors.md#named-anchor)\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_forbidden_string_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "NOTICE"
+            path.write_text(path.read_text(encoding="utf-8") + "~" + "/Projects/example\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("NOTICE:3: forbidden wording is forbidden", result.stdout)
+
+    def test_forbidden_string_in_lock_file_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "dependencies.lock"
+            path.write_text("All rights " + "reserved\n", encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("dependencies.lock:1: forbidden wording is forbidden", result.stdout)
+
+    def test_license_is_unmodified_apache(self):
+        digest = hashlib.sha256((ROOT / "LICENSE").read_bytes()).hexdigest()
+        self.assertEqual(digest, "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30")
+
+    def test_agents_states_gate_and_no_runtime_code(self):
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("carries no runtime code", agents)
+        self.assertIn("python3 scripts/check_repo.py", agents)
+        self.assertIn("python3 -m unittest discover -s tests -v", agents)
+        self.assertIn("copy contract", agents)
+
+
+if __name__ == "__main__":
+    unittest.main()

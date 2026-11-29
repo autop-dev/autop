@@ -1,0 +1,345 @@
+#!/usr/bin/env python3
+"""Check the canonical Autop repository's public-file contract."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import re
+import sys
+import unicodedata
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+REQUIRED_FILES = (
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "AGENTS.md",
+    "docs/release-scope.md",
+)
+README_HEADINGS = (
+    "Demo: one issue, from the board to a merged pull request",
+    "Why I built Autop",
+    "How it fits together",
+    "Repositories",
+    "Getting started",
+    "Feedback",
+    "Security",
+)
+SKIPPED_PARTS = {".git", ".autop", "__pycache__"}
+REFERENCE_LINK_RE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*(?:<([^>\n]+)>|(\S+))", re.MULTILINE)
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+ATX_HEADING_RE = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+|$)(.*)$")
+SETEXT_HEADING_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+HTML_ANCHOR_RE = re.compile(
+    r"<a\b[^>]*\b(?:id|name)\s*=\s*(?:\"([^\"]+)\"|'([^']+)'|([^\s\"'=<>`]+))",
+    re.IGNORECASE,
+)
+HTML_TAG_RE = re.compile(r"<[^>]+>")
+INLINE_LINK_RE = re.compile(r"!?\[([^\]]*)\]\([^)]+\)")
+REFERENCE_LABEL_RE = re.compile(r"!?\[([^\]]*)\]\[[^\]]*\]")
+IPV4_RE = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
+ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
+
+
+class HTMLLinkParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        target_attribute = {"a": "href", "img": "src"}.get(tag)
+        if target_attribute:
+            self.targets.extend(
+                value for name, value in attrs if name == target_attribute and value is not None
+            )
+
+
+def markdown_inline_targets(text: str):
+    """Yield inline destinations with nested labels and balanced parentheses."""
+    label_depth = 0
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "\\":
+            index += 2
+            continue
+        if character == "[":
+            label_depth += 1
+        if character != "]" or not label_depth:
+            index += 1
+            continue
+        label_depth -= 1
+        if text[index + 1 : index + 2] != "(":
+            index += 1
+            continue
+
+        start = index + 2
+        depth = 1
+        escaped = False
+        for end in range(start, len(text)):
+            character = text[end]
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    yield text[start:end]
+                    index = end
+                    break
+        # A failed candidate must not hide later links in its unfinished text.
+        index += 1
+
+
+def rendered_markdown_lines(text: str):
+    """Yield Markdown lines with fenced code and HTML comments removed."""
+    fence_character = ""
+    fence_length = 0
+    in_comment = False
+
+    for raw_line in text.splitlines():
+        if fence_character:
+            fence_match = FENCE_RE.match(raw_line)
+            if fence_match:
+                marker = fence_match.group(1)
+                if marker[0] == fence_character and len(marker) >= fence_length:
+                    fence_character = ""
+                    fence_length = 0
+            continue
+
+        line = raw_line
+        visible_parts = []
+        while line:
+            if in_comment:
+                comment_end = line.find("-->")
+                if comment_end == -1:
+                    line = ""
+                    break
+                line = line[comment_end + 3 :]
+                in_comment = False
+                continue
+
+            comment_start = line.find("<!--")
+            if comment_start == -1:
+                visible_parts.append(line)
+                break
+            visible_parts.append(line[:comment_start])
+            line = line[comment_start + 4 :]
+            in_comment = True
+
+        visible_line = "".join(visible_parts)
+        fence_match = FENCE_RE.match(visible_line)
+        if fence_match:
+            marker = fence_match.group(1)
+            fence_character = marker[0]
+            fence_length = len(marker)
+            continue
+        yield visible_line
+
+
+def check_required_files(root: Path) -> list[str]:
+    return [f"{name}: required file is missing" for name in REQUIRED_FILES if not (root / name).is_file()]
+
+
+def check_license(root: Path) -> list[str]:
+    path = root / "LICENSE"
+    if not path.is_file():
+        return []
+    text = path.read_text(encoding="utf-8")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    problems = []
+    if lines[:2] != ["Apache License", "Version 2.0, January 2004"]:
+        problems.append("LICENSE: expected the Apache License 2.0 header")
+    if "END OF TERMS AND CONDITIONS" not in text:
+        problems.append("LICENSE: expected END OF TERMS AND CONDITIONS")
+    return problems
+
+
+def check_readme_headings(root: Path) -> list[str]:
+    path = root / "README.md"
+    if not path.is_file():
+        return []
+    text = "\n".join(rendered_markdown_lines(path.read_text(encoding="utf-8")))
+    problems = []
+    cursor = -1
+    for heading in README_HEADINGS:
+        match = re.search(rf"^## {re.escape(heading)}\s*$", text, re.MULTILINE)
+        if match is None:
+            problems.append(f"README.md: missing section '{heading}'")
+        elif match.start() < cursor:
+            problems.append(f"README.md: section out of order '{heading}'")
+        else:
+            cursor = match.start()
+    return problems
+
+
+def public_files(root: Path):
+    for path in root.rglob("*"):
+        if not path.is_file() or any(part in SKIPPED_PARTS for part in path.relative_to(root).parts):
+            continue
+        yield path
+
+
+def read_text(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        return None
+
+
+def github_heading_slug(heading: str) -> str:
+    heading = INLINE_LINK_RE.sub(r"\1", heading)
+    heading = REFERENCE_LABEL_RE.sub(r"\1", heading)
+    heading = HTML_TAG_RE.sub("", heading)
+    heading = html.unescape(heading).replace("`", "").strip().lower()
+    heading = "".join(
+        character
+        for character in heading
+        if character in "-_" or unicodedata.category(character)[0] not in {"P", "S"}
+    )
+    return re.sub(r"\s+", "-", heading)
+
+
+def markdown_anchors(text: str) -> set[str]:
+    anchors = set()
+    slug_counts: dict[str, int] = {}
+    previous_line = ""
+
+    for line in rendered_markdown_lines(text):
+        anchors.update(
+            html.unescape(next(group for group in match.groups() if group))
+            for match in HTML_ANCHOR_RE.finditer(line)
+        )
+
+        heading = None
+        atx_match = ATX_HEADING_RE.match(line)
+        if atx_match:
+            heading = re.sub(r"[ \t]+#+[ \t]*$", "", atx_match.group(1)).strip()
+        elif SETEXT_HEADING_RE.match(line) and previous_line.strip():
+            heading = previous_line.strip()
+
+        if heading:
+            base_slug = github_heading_slug(heading)
+            if base_slug:
+                duplicate_number = slug_counts.get(base_slug, 0)
+                slug_counts[base_slug] = duplicate_number + 1
+                anchors.add(base_slug if duplicate_number == 0 else f"{base_slug}-{duplicate_number}")
+
+        previous_line = line
+
+    return anchors
+
+
+def check_relative_links(root: Path) -> list[str]:
+    problems = []
+    anchor_cache: dict[Path, set[str]] = {}
+    for path in public_files(root):
+        if path.suffix.lower() != ".md":
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        raw_targets = list(markdown_inline_targets(text))
+        raw_targets.extend(
+            next(group for group in match.groups() if group) for match in REFERENCE_LINK_RE.finditer(text)
+        )
+        html_link_parser = HTMLLinkParser()
+        html_link_parser.feed("\n".join(rendered_markdown_lines(text)))
+        raw_targets.extend(html_link_parser.targets)
+        for raw_target in raw_targets:
+            raw_target = raw_target.strip()
+            if raw_target.startswith("<") and ">" in raw_target:
+                target = raw_target[1 : raw_target.index(">")]
+            else:
+                target = raw_target.split(maxsplit=1)[0]
+            parsed = urlsplit(target)
+            if parsed.scheme or parsed.netloc:
+                continue
+            relative = unquote(parsed.path)
+            resolved = (path.parent / relative).resolve() if relative else path.resolve()
+            try:
+                resolved.relative_to(root.resolve())
+            except ValueError:
+                problems.append(f"{path.relative_to(root)}: relative link escapes repository: {target}")
+                continue
+            if not resolved.exists():
+                problems.append(f"{path.relative_to(root)}: broken relative link: {target}")
+                continue
+            if parsed.fragment:
+                if resolved not in anchor_cache:
+                    destination_text = read_text(resolved)
+                    anchor_cache[resolved] = (
+                        markdown_anchors(destination_text) if destination_text is not None else set()
+                    )
+                fragment = html.unescape(unquote(parsed.fragment))
+                if fragment not in anchor_cache[resolved]:
+                    problems.append(f"{path.relative_to(root)}: broken relative link fragment: {target}")
+    return problems
+
+
+def forbidden_matches(text: str):
+    literals = (
+        "~" + "/Projects",
+        "/" + "Users/",
+        "All rights " + "reserved",
+        "pro" + "prietary",
+    )
+    lowered = text.lower()
+    for literal in literals:
+        if literal.lower() in lowered:
+            yield "forbidden wording"
+    if re.search(r"autopilot-" + r"[0-9a-f]{5}", text, re.IGNORECASE):
+        yield "host identifier"
+    for address in IPV4_RE.findall(text):
+        if address not in ALLOWED_IPS and all(int(part) <= 255 for part in address.split(".")):
+            yield "IP address"
+    for address in EMAIL_RE.findall(text):
+        lowered_address = address.lower()
+        if lowered_address != "noreply@anthropic.com" and not lowered_address.endswith("@users.noreply.github.com"):
+            yield "email address"
+
+
+def check_forbidden_strings(root: Path) -> list[str]:
+    problems = []
+    for path in public_files(root):
+        text = read_text(path)
+        if text is None:
+            continue
+        for line_number, line in enumerate(text.splitlines(), start=1):
+            for kind in dict.fromkeys(forbidden_matches(line)):
+                problems.append(f"{path.relative_to(root)}:{line_number}: {kind} is forbidden")
+    return problems
+
+
+def run_checks(root: Path) -> list[str]:
+    checks = (
+        check_required_files,
+        check_license,
+        check_readme_headings,
+        check_relative_links,
+        check_forbidden_strings,
+    )
+    return [problem for check in checks for problem in check(root)]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1])
+    args = parser.parse_args(argv)
+    problems = run_checks(args.root.resolve())
+    if problems:
+        print("\n".join(problems))
+        return 1
+    print("ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
