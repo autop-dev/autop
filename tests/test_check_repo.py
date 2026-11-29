@@ -190,6 +190,32 @@ This is the planned public-release scope for the Autop repositories.
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("README.md: missing section 'Feedback'", result.stdout)
 
+    def test_readme_section_in_fenced_code_is_missing(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "## Feedback",
+                "```markdown\n## Feedback\n```",
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: missing section 'Feedback'", result.stdout)
+
+    def test_readme_section_in_html_comment_is_missing(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            text = path.read_text(encoding="utf-8").replace(
+                "## Feedback",
+                "<!--\n## Feedback\n-->",
+            )
+            path.write_text(text, encoding="utf-8")
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: missing section 'Feedback'", result.stdout)
+
     def test_broken_relative_link_named(self):
         temporary, root = self.mutated_repository()
         with temporary:
@@ -205,6 +231,18 @@ This is the planned public-release scope for the Autop repositories.
             path = root / "README.md"
             path.write_text(
                 path.read_text(encoding="utf-8") + "\n[Guide][setup]\n\n[setup]: docs/missing.md\n",
+                encoding="utf-8",
+            )
+            result = self.run_check(root)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("README.md: broken relative link: docs/missing.md", result.stdout)
+
+    def test_broken_html_relative_link_named(self):
+        temporary, root = self.mutated_repository()
+        with temporary:
+            path = root / "README.md"
+            path.write_text(
+                path.read_text(encoding="utf-8") + '\n<a href="docs/missing.md">Guide</a>\n',
                 encoding="utf-8",
             )
             result = self.run_check(root)

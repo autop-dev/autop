@@ -8,6 +8,7 @@ import html
 import re
 import sys
 import unicodedata
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -45,6 +46,62 @@ EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECAS
 ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
 
 
+class HTMLLinkParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.targets: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self.targets.extend(value for name, value in attrs if name == "href" and value is not None)
+
+
+def rendered_markdown_lines(text: str):
+    """Yield Markdown lines with fenced code and HTML comments removed."""
+    fence_character = ""
+    fence_length = 0
+    in_comment = False
+
+    for raw_line in text.splitlines():
+        if fence_character:
+            fence_match = FENCE_RE.match(raw_line)
+            if fence_match:
+                marker = fence_match.group(1)
+                if marker[0] == fence_character and len(marker) >= fence_length:
+                    fence_character = ""
+                    fence_length = 0
+            continue
+
+        line = raw_line
+        visible_parts = []
+        while line:
+            if in_comment:
+                comment_end = line.find("-->")
+                if comment_end == -1:
+                    line = ""
+                    break
+                line = line[comment_end + 3 :]
+                in_comment = False
+                continue
+
+            comment_start = line.find("<!--")
+            if comment_start == -1:
+                visible_parts.append(line)
+                break
+            visible_parts.append(line[:comment_start])
+            line = line[comment_start + 4 :]
+            in_comment = True
+
+        visible_line = "".join(visible_parts)
+        fence_match = FENCE_RE.match(visible_line)
+        if fence_match:
+            marker = fence_match.group(1)
+            fence_character = marker[0]
+            fence_length = len(marker)
+            continue
+        yield visible_line
+
+
 def check_required_files(root: Path) -> list[str]:
     return [f"{name}: required file is missing" for name in REQUIRED_FILES if not (root / name).is_file()]
 
@@ -67,7 +124,7 @@ def check_readme_headings(root: Path) -> list[str]:
     path = root / "README.md"
     if not path.is_file():
         return []
-    text = path.read_text(encoding="utf-8")
+    text = "\n".join(rendered_markdown_lines(path.read_text(encoding="utf-8")))
     problems = []
     cursor = -1
     for heading in README_HEADINGS:
@@ -167,6 +224,9 @@ def check_relative_links(root: Path) -> list[str]:
         raw_targets.extend(
             next(group for group in match.groups() if group) for match in REFERENCE_LINK_RE.finditer(text)
         )
+        html_link_parser = HTMLLinkParser()
+        html_link_parser.feed("\n".join(rendered_markdown_lines(text)))
+        raw_targets.extend(html_link_parser.targets)
         for raw_target in raw_targets:
             raw_target = raw_target.strip()
             if raw_target.startswith("<") and ">" in raw_target:
