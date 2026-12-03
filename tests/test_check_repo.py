@@ -510,9 +510,10 @@ This is the planned public-release scope for the Autop repositories.
         with temporary:
             path = root / "docs" / "connect-a-runner.md"
             text = path.read_text(encoding="utf-8")
-            marker = (
-                "Not verified here: 2026-11-29 — requires a GitHub organisation, a Projects v2 board, "
-                "and a provider CLI login owned by the reader.\n"
+            marker = next(
+                line + "\n"
+                for line in text.splitlines()
+                if line.startswith("Verified: 2026-12-03 — the maintainer's own setup meets these prerequisites")
             )
             path.write_text(text.replace(marker, "", 1), encoding="utf-8")
             result = self.run_check(root)
@@ -552,8 +553,8 @@ This is the planned public-release scope for the Autop repositories.
         with temporary:
             path = root / "docs" / "connect-a-runner.md"
             text = path.read_text(encoding="utf-8").replace(
-                "Verified: 2026-11-29 — the manual path",
-                "```sh\nautop example-command\n```\n\nVerified: 2026-11-29 — the manual path",
+                "Verified: 2026-12-03 — the manual path",
+                "```sh\nautop example-command\n```\n\nVerified: 2026-12-03 — the manual path",
                 1,
             )
             path.write_text(text, encoding="utf-8")
@@ -566,8 +567,8 @@ This is the planned public-release scope for the Autop repositories.
         with temporary:
             path = root / "docs" / "connect-a-runner.md"
             text = path.read_text(encoding="utf-8").replace(
-                "Verified: 2026-11-29 — the manual path",
-                "```sh\nautop runner setup\n```\n\nVerified: 2026-11-29 — the manual path",
+                "Verified: 2026-12-03 — the manual path",
+                "```sh\nautop runner setup\n```\n\nVerified: 2026-12-03 — the manual path",
                 1,
             )
             path.write_text(text, encoding="utf-8")

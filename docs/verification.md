@@ -1,13 +1,24 @@
 # Guide verification
 
-This page records what the 2026-11-29 headless documentation job actually ran. A verification marker proves only the command or source check it names; it does not stand in for browser sign-in, GitHub App registration, a public endpoint, or a live first run.
+This page records what was actually run or observed for each guide. A verification marker proves only the command, source check or observation it names.
 
 ## `docs/connect-a-runner.md`
 
-- Last verified step: **5. Install the runner**. The manual package path completed with Python 3.13.18 and `autop-runner` 0.2.49.
-- First unverified step: **1. Prerequisites**. Continue with an owned GitHub organisation, its Projects v2 board, and a signed-in provider CLI.
+- Last verified step: **7. File a first issue**. Steps 1 to 4, 6 and 7 are verified from the maintainer's own setup on the hosted instance, which Autop uses every day to develop itself; step 5 was run again with Python 3.13.14 and `autop-runner` 0.2.63.
+- First unverified step: **none**. Not exercised: a walk-through from a new GitHub account, the waitlist path, a repeat of runner enrolment, and the one-line installer.
 
 Command log:
+
+```text
+Verified: 2026-12-03 — python3.13 -m venv venv; Python 3.13.14.
+Verified: 2026-12-03 — venv/bin/pip install autop-runner; installed autop-runner 0.2.63 from pypi.org.
+Verified: 2026-12-03 — venv/bin/autop --version; observed autop 0.2.63.
+Verified: 2026-12-03 — venv/bin/autop runner setup --help; autop 0.2.63 showed options including --url and container/direct-host execution.
+Verified: 2026-12-03 — GitHub installation list for the autop-dev organisation; the three Apps are installed with access to all repositories.
+Verified: 2026-12-03 — maintainer's running project and runner on the hosted instance; issues on the board were claimed, implemented, reviewed and merged.
+```
+
+Earlier log, from the 2026-11-29 headless documentation job:
 
 ```text
 Verified: 2026-11-29 — python3 -m venv .autop/verification-venv; Python 3.13.18.
