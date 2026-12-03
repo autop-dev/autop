@@ -22,6 +22,15 @@ This is a demo with fictional names. It shows the stages a real issue goes throu
 
 7. **Merge.** You merge it, or Autop merges it if you turned automerge on for the project. If something needs a decision only you can make, the issue is labelled `needs-human` and waits for you.
 
+## Works alongside your team
+
+You don't have to change how your team works to try Autop. It runs in parallel with the process you already have, on the same board, repositories and pull requests, and you decide how much of the path it handles.
+
+- **Same board, same repositories.** Autop picks only `Todo` cards that carry a priority label, and never one labelled `human-task`. Everything else stays with your team. Its work arrives as ordinary pull requests, so people and Autop can work in the same repositories at the same time.
+- **Your reviewers.** People review an Autop pull request like any other. By default the agent addresses review comments from anyone with write access to the repository, and you can add the review bots you already trust as feedback sources.
+- **Your gates.** The agent runs the repository's own checks before it publishes, and your required checks and approvals still gate the merge. You also set how strict Autop's own review is, per repository: which finding severity (blocking, should or nit) holds a pull request back.
+- **Your merge rules.** Nothing merges automatically until you add a rule. Rules are per target branch and can require the Autop Reviewer's approval, a named person's approval, or both, or hand the merge to GitHub's own auto-merge. Changes to restricted paths such as workflows, migrations and deployment files wait for a person.
+
 ## Why I built Autop
 
 I built Autop for my own projects. I wanted to be able to put an issue on my GitHub board, let a coding agent on my machine pick it up, and come back to a pull request that had already been through review and revision. I still wanted to decide what gets merged and when something needs my attention.
